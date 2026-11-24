@@ -8,8 +8,8 @@ posting, guardrails, scoring, the MCP server, and the ATS notes.
 Content lives **outside this repo**, so your personal data never ends up in it:
 
 ```sh
-cp -R examples/content ~/resume-content                 # then replace the facts with yours
-mkdir -p ~/.config/resume-kit && ln -s ~/resume-content ~/.config/resume-kit/content
+cp -R examples/content ~/my-resume-facts                # then replace the facts with yours
+mkdir -p ~/.config/resume-kit && ln -s ~/my-resume-facts ~/.config/resume-kit/content
 ```
 
 resume-kit looks for content in the `--content` flag, then `$RESUME_KIT_CONTENT`, then `~/.config/resume-kit/content`. If none of those exist, it falls back to the example and says so. Keep your content in its own private repo if you want history. Keep `answers.yaml` out of version control.

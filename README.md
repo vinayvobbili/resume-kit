@@ -35,8 +35,8 @@ resume --content examples/content build --all --out /tmp/resumes
 Content lives outside this repo, so your personal data never ends up in it:
 
 ```sh
-cp -R examples/content ~/resume-content                 # then replace the facts with yours
-mkdir -p ~/.config/resume-kit && ln -s ~/resume-content ~/.config/resume-kit/content
+cp -R examples/content ~/my-resume-facts                # then replace the facts with yours
+mkdir -p ~/.config/resume-kit && ln -s ~/my-resume-facts ~/.config/resume-kit/content
 ```
 
 resume-kit looks in the `--content` flag, then `$RESUME_KIT_CONTENT`, then `~/.config/resume-kit/content`, and falls back to the example (and says so). Keep `answers.yaml` out of version control.
