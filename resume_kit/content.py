@@ -16,6 +16,7 @@ tailored from another is a different application, not a copy of the first.
 from __future__ import annotations
 
 import os
+import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -38,9 +39,20 @@ class ContentError(ValueError):
     pass
 
 
+LINK = re.compile(r"(https?://)?[\w-]+(\.[\w-]+)+(/\S*)?")
+
+
+def is_link(item: str) -> bool:
+    """A contact entry that is a URL or bare domain (github.com/name), not an email, phone or place."""
+    return "@" not in item and LINK.fullmatch(item) is not None
+
+
 def contact_line(contact: list[str]) -> str:
-    """The letterhead's contact line: a resume's and a cover letter's both."""
-    return "  |  ".join(contact)
+    """The letterhead's contact text, a resume's and a cover letter's both: the plain items on the first line
+    and the links on a last line of their own, so like items group. Lines are joined with a newline."""
+    links = [c for c in contact if is_link(c)]
+    lines = ["  |  ".join(c for c in contact if not is_link(c)), "  |  ".join(links)]
+    return "\n".join(line for line in lines if line)
 
 
 def content_dir() -> Path:

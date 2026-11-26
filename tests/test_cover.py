@@ -144,7 +144,8 @@ def test_the_letterhead_is_the_profile_name_and_contact_or_a_versions(content, t
     plain, hidden = typeset_stub
     assert plain.name == hidden.name == "Alex Rivera"
     assert any("github.com" in c for c in plain.contact) and not any("github.com" in c for c in hidden.contact)
-    assert plain.to_render_json()["contact"] == "  |  ".join(plain.contact)
+    assert plain.to_render_json()["contact"] == (
+        "alex.rivera@example.com  |  +1 (555) 010-0199  |  Denver, CO (Remote)\ngithub.com/alex-rivera-example")
 
 
 @pytest.mark.render

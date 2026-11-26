@@ -13,9 +13,10 @@ const heading = (t) => new Paragraph({
   children: [new TextRun({ text: t.toUpperCase(), bold: true, size: 21, color: ACCENT })],
 });
 
-// "Label: rest" with bold label
+// "Label: rest" with bold label. A longer lead-in is a sentence with a late colon, not a label.
+const MAX_LABEL = 80;
 const bullet = (text) => {
-  const m = text.match(/^([^:]{2,60}):\s(.*)$/);
+  const m = text.match(new RegExp(`^([^:]{2,${MAX_LABEL}}):\\s(.*)$`));
   const runs = m
     ? [new TextRun({ text: m[1] + ': ', bold: true }), new TextRun(m[2])]
     : [new TextRun(text)];
@@ -54,7 +55,8 @@ const letterBody = (letter) => {
 const header = [
   centered(20, { text: spec.name, bold: true, size: 34, color: ACCENT }),
   ...(spec.headline ? [centered(20, { text: spec.headline, size: 20, color: '444444' })] : []),
-  centered(60, { text: spec.contact, size: 18 }),
+  // one paragraph per line of spec.contact (plain items, then links)
+  ...spec.contact.split('\n').map((line, i, lines) => centered(i === lines.length - 1 ? 60 : 0, { text: line, size: 18 })),
 ];
 
 const children = spec.letter ? [...header, ...letterBody(spec.letter)] : [

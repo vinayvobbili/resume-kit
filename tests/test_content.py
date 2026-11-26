@@ -6,7 +6,7 @@ import pytest
 import yaml
 
 from resume_kit import apply, cli, facts
-from resume_kit.content import ContentError, list_versions, load_profile, resolve
+from resume_kit.content import ContentError, contact_line, list_versions, load_profile, resolve
 
 
 def write_variant(content, name, data):
@@ -87,6 +87,28 @@ def test_undated_education_leaves_graduation_dates_off(content):
         spec = resolve(v)
         assert spec.education[0] == {"school": "University of Colorado Boulder", "degree": "BS in Computer Science"}
         assert "2017" not in spec.text().split("EDUCATION")[1]
+
+
+def test_contact_line_puts_links_together_on_a_last_line():
+    items = ["alex@example.com", "+1 (555) 010-0199", "Denver, CO (Remote)",
+             "linkedin.com/in/alex-example", "github.com/alex-example", "pypi.org/user/alex-example", "alex.example.dev"]
+    assert contact_line(items) == ("alex@example.com  |  +1 (555) 010-0199  |  Denver, CO (Remote)\n"
+                                   "linkedin.com/in/alex-example  |  github.com/alex-example  |  "
+                                   "pypi.org/user/alex-example  |  alex.example.dev")
+
+
+def test_contact_line_without_links_is_one_line():
+    assert contact_line(["alex@example.com", "+1 (555) 010-0199", "Denver, CO"]) == (
+        "alex@example.com  |  +1 (555) 010-0199  |  Denver, CO")
+
+
+def test_contact_line_with_only_some_links_or_only_links_has_no_stray_separator():
+    assert contact_line(["alex@example.com", "github.com/alex-example"]) == "alex@example.com\ngithub.com/alex-example"
+    assert contact_line(["github.com/alex-example", "https://alex.example.dev/about"]) == (
+        "github.com/alex-example  |  https://alex.example.dev/about")
+    assert contact_line(["Denver, CO", "github.com/alex-example", "alex@example.com"]) == (
+        "Denver, CO  |  alex@example.com\ngithub.com/alex-example")
+    assert contact_line([]) == ""
 
 
 def test_hide_contact_leaves_matching_entries_off_and_rejects_typos(content):
