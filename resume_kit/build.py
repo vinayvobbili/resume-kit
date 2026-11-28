@@ -40,10 +40,17 @@ class BuildResult:
     fill: float = 1.0  # how far down its usable height the last page's text reaches
     copies: list[Path] = field(default_factory=list)  # where copy_to put the PDF too
     notes: list[str] = field(default_factory=list)  # what passed a check on a condition worth seeing (a cover letter's disclaimers)
+    held_back: bool = False  # a build past its page target: written beside the real files as .spill, which were not replaced
+    previous: Path | None = None  # the earlier good PDF this build replaced, kept as <name>.prev.pdf
 
     @property
     def ok(self) -> bool:
         return self.pages == self.target
+
+    @property
+    def lines_over(self) -> int:
+        """How many text lines sit past the last allowed page."""
+        return sum(1 for line in self.overflow.splitlines() if line.strip())
 
     @property
     def long_name(self) -> str:
@@ -54,6 +61,12 @@ class BuildResult:
 
     def summary(self) -> str:
         line = f"{self.version}: {self.pages} page(s) -> {self.pdf}"
+        if self.held_back:
+            line = (f"error: {self.version}: {self.pages} pages, target {self.target}: {self.lines_over} line(s) over. "
+                    f"The existing {self.pdf.name.removesuffix('.spill.pdf')}.pdf, its .docx and any copy_to copies "
+                    f"were NOT replaced.\n  the spilled build is at {self.pdf} (rebuild with --allow-spill to "
+                    "replace the real files with it)")
+        line += f"\n  previous build kept as {self.previous}" if self.previous else ""
         line += "".join(f"\n  copied to {c}" for c in self.copies)
         line += "".join(f"\n  {n}" for n in self.notes)
         if self.pages > self.target:
@@ -123,11 +136,60 @@ def last_page_fill(pdf: Path, page: int) -> float:
                                 "-l", str(page), str(pdf), "-"], check=True, capture_output=True, text=True).stdout)
 
 
+def _put(src: Path, dest: Path, move: bool = False) -> Path:
+    """Put src at dest all at once: a reader sees the old file or the new one, never half of it."""
+    part = dest.with_name(f".{dest.name}.part")
+    try:
+        shutil.copy2(src, part)
+        os.replace(part, dest)
+    finally:
+        part.unlink(missing_ok=True)
+    if move:
+        src.unlink()
+    return dest
+
+
+def _good(pdf: Path, target: int) -> bool:
+    try:
+        return page_count(pdf) <= target
+    except (subprocess.CalledProcessError, AttributeError):  # not a readable PDF
+        return False
+
+
+def _publish(result: BuildResult, final_docx: Path, allow_spill: bool) -> None:
+    """Move a finished build from its temp folder to its real names. One that spills past its page target goes
+    beside them as <name>.spill.* instead, unless allow_spill; the one it replaces is kept as <name>.prev.*
+    (only a PDF within its target, so a bad build never pushes the last good one out)."""
+    stem, folder = final_docx.stem, final_docx.parent
+    spill = result.pages > result.target
+    if spill and not allow_spill:
+        suffix, result.held_back = ".spill", True
+    else:
+        suffix = ""
+        for ext in (".docx", ".pdf"):  # a good build clears the spilled one an earlier build left
+            (folder / f"{stem}.spill{ext}").unlink(missing_ok=True)
+        old = folder / f"{stem}.pdf"
+        if old.exists() and _good(old, result.target):
+            for ext in (".pdf", ".docx"):
+                if (folder / f"{stem}{ext}").exists():
+                    _put(folder / f"{stem}{ext}", folder / f"{stem}.prev{ext}")
+            result.previous = folder / f"{stem}.prev.pdf"
+        if spill:
+            result.notes.append(f"WARNING: --allow-spill: {stem} is {result.pages} pages, target {result.target}; "
+                                "the files were replaced with this spilled build")
+    result.docx = _put(result.docx, folder / f"{stem}{suffix}.docx", move=True)
+    result.pdf = _put(result.pdf, folder / f"{stem}{suffix}.pdf", move=True)
+
+
 def build(version: str, out_dir: Path = DEFAULT_OUT, enforce_facts: bool = True,
-          content: Path | None = None, as_sent: bool = False) -> BuildResult:
+          content: Path | None = None, as_sent: bool = False, allow_spill: bool = False) -> BuildResult:
     """Render a version. A build is a copy to send, so a version already applied with is held to every
     guardrail, the ones added since it was sent too (see facts.check); `as_sent` re-renders it as it was sent,
-    without those."""
+    without those.
+
+    Nothing already in out_dir (or a copy_to folder) is replaced until the new build has rendered, passed the
+    fact checks and hit its page target. One that spills past it is written as <name>.spill.pdf beside them and
+    comes back with held_back set, unless allow_spill. The build it replaces is kept as <name>.prev.pdf."""
     content = content or content_dir()
     spec = resolve(version, content)
     if enforce_facts and (problems := facts.check(spec, content, reuse=not as_sent)):
@@ -136,11 +198,16 @@ def build(version: str, out_dir: Path = DEFAULT_OUT, enforce_facts: bool = True,
                "Fix it (and set applied: to the new day), draft a new version, or re-render it as it was sent "
                "(--as-sent)." if applied and not as_sent and not facts.check(spec, content) else "")
         raise BuildError(f"{version} fails fact checks:\n  " + "\n  ".join(problems) + why)
-    result = typeset(spec, version, out_dir / f"{spec.output}.docx", spec.pages)
-    for folder in spec.meta.get("copy_to", []):
-        dest = Path(folder).expanduser()
-        dest.mkdir(parents=True, exist_ok=True)
-        result.copies.append(Path(shutil.copy2(result.pdf, dest / result.pdf.name)))
+    final = out_dir / f"{spec.output}.docx"
+    final.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".resume-kit-", dir=final.parent) as tmp:  # same filesystem: the move is atomic
+        result = typeset(spec, version, Path(tmp) / final.name, spec.pages)
+        _publish(result, final, allow_spill)
+    if not result.held_back:
+        for folder in spec.meta.get("copy_to", []):
+            dest = Path(folder).expanduser()
+            dest.mkdir(parents=True, exist_ok=True)
+            result.copies.append(_put(result.pdf, dest / result.pdf.name))
     return result
 
 

@@ -53,13 +53,19 @@ def check_facts(version: str | None = None, reuse: bool = False) -> dict:
 
 @server.tool()
 def build_version(version: str, out_dir: str | None = None, with_preview: bool = False,
-                  as_sent: bool = False) -> dict:
+                  as_sent: bool = False, allow_spill: bool = False) -> dict:
     """Render .docx and .pdf (default ~/Downloads or RESUME_KIT_OUT), check the page target, report overflow.
     A build is a copy to send: a version already applied with must pass every guardrail, the ones added since it
-    was sent too. as_sent: re-render it as it was sent instead (not to send again)."""
-    r = build(version, Path(out_dir) if out_dir else DEFAULT_OUT, as_sent=as_sent)
+    was sent too. as_sent: re-render it as it was sent instead (not to send again). A build past its page target
+    does not replace the existing files: it comes back as <name>.spill.pdf (held_back true) and the files and
+    copy_to copies stay as they were; allow_spill replaces them anyway. The build replaced is kept as <name>.prev.pdf."""
+    r = build(version, Path(out_dir) if out_dir else DEFAULT_OUT, as_sent=as_sent, allow_spill=allow_spill)
     result = {"version": version, "pages": r.pages, "target_pages": r.target, "ok": r.ok,
               "last_page_fill": round(r.fill, 2), "docx": str(r.docx), "pdf": str(r.pdf)}
+    if r.held_back:
+        result.update(held_back=True, lines_over=r.lines_over)
+    if r.previous:
+        result["previous_pdf"] = str(r.previous)
     if r.overflow:
         result["overflow_text"] = r.overflow
     if r.long_name:

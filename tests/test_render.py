@@ -87,3 +87,19 @@ def test_previews_stay_out_of_the_output_folder(tmp_path, monkeypatch):
     images = preview(result.pdf)
     assert [p.name for p in images] == [f"{result.pdf.stem}-1.jpg"]
     assert not list((tmp_path / "out").glob("*.jpg"))
+
+
+def test_a_real_spill_keeps_the_good_pdf_byte_for_byte(content, tmp_path, capsys):
+    from resume_kit import cli
+
+    out = tmp_path / "out"
+    good = build("base", out).pdf
+    kept = good.read_bytes()
+    variant = content / "variants" / "base.yaml"
+    variant.write_text(variant.read_text().replace("summary: >-\n", "summary: >-\n  " + "Long filler text. " * 400 + "\n"))
+    capsys.readouterr()
+    assert cli.main(["build", "base", "--out", str(out)]) == 1
+    err = capsys.readouterr().err
+    assert "pages, target 1" in err and "line(s) over" in err and "NOT replaced" in err
+    assert good.read_bytes() == kept
+    assert build_mod.page_count(good.with_suffix(".spill.pdf")) > 1

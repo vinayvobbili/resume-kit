@@ -67,6 +67,8 @@ When you correct a fact, give its rule `since: <date>`: versions you applied wit
 
 The build fails unless the PDF hits its target (`pages:` in `profile.yaml`, or in a version), and it prints the text that spilled over, so you know what to trim. It also notes when a version is under its target or its last page is mostly blank.
 
+A build that fails never replaces what a good build left. Each build renders in a hidden temp folder inside the output folder, and only a build that passes (fact checks, then the page target) is moved over `<output>.pdf` and `<output>.docx` and copied to the `copy_to` folders. One that spills past its target is written beside them as `<output>.spill.pdf` and `<output>.spill.docx` instead: the build exits non-zero and prints the page count and how many lines are over, and the real files and the `copy_to` copies stay as they were. `resume build NAME --allow-spill` (the MCP tool's `allow_spill`) replaces the real files with the spilled build anyway, and says so loudly. The build a good one replaces is kept as `<output>.prev.pdf` and `<output>.prev.docx`, one generation, so one bad rebuild can be undone by copying the `.prev` file back. A spilled build never replaces `.prev`, so it always holds the last build that hit its target; the next good build clears the `.spill` files. `copy_to` folders get no `.prev`. Cover letters are not covered by this: `resume cover` still writes straight to its output.
+
 ## CLI
 
 ```sh
@@ -80,6 +82,7 @@ resume draft acme-sre posting.md    # draft a tailored version from a posting
 resume check                        # guardrails on every version
 resume build acme --preview         # -> ~/Downloads/<output>.{docx,pdf}; page JPEGs go to ~/.cache/resume-kit/previews
 resume build --all --out /tmp/x     # RESUME_KIT_OUT also sets the default directory
+resume build acme --allow-spill     # replace the files with a build past its page target (default: <output>.spill.pdf beside them)
 resume cover acme-detection-engineer --name Alex_Rivera_Cover_Acme --to "Acme Detection Team"
                                     # a markdown letter -> <out>/Alex_Rivera_Cover_Acme.{docx,pdf}; see Cover letters
 resume score acme                   # score against the version's posting (or pass posting files)

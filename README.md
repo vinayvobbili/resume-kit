@@ -12,7 +12,7 @@ Tailoring a resume for every job tends to produce a dozen near-copies that drift
 
 - **Each fact lives in one place.** Versions refer to facts by id and never restate them, so a correction reaches every version.
 - **Guardrails fail the build.** `guardrails.yaml` lists claims that must never appear (with the reason) and facts that must. They're checked on every build, which also makes it safe to let an AI assistant write versions.
-- **The page count is checked.** The build fails unless the PDF hits its target, and it prints the text that spilled over.
+- **The page count is checked.** The build fails unless the PDF hits its target, and it prints the text that spilled over. A build that misses its target never replaces your last good PDF: it goes beside it as `.spill.pdf` (`--allow-spill` replaces anyway), and the build it replaces is kept as `.prev.pdf`.
 - **Gaps get sorted.** `resume score` lists the must-haves a posting asks for that the resume doesn't show. A gap that matches a guardrail is labeled as a real gap, not a wording problem to paper over.
 
 ## Setup

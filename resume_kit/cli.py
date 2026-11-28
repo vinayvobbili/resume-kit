@@ -98,12 +98,14 @@ def cmd_build(args) -> int:
     bad = 0
     for name in names:
         try:
-            result = build(name, Path(args.out), as_sent=args.as_sent)
+            result = build(name, Path(args.out), as_sent=args.as_sent, allow_spill=args.allow_spill)
         except BuildError as e:  # one version that can't be sent again doesn't stop the rest of --all
             print(f"error: {e}", file=sys.stderr)
             bad += 1
             continue
-        print(result.summary())
+        print(result.summary(), file=sys.stderr if result.held_back else sys.stdout)
+        if args.allow_spill and result.pages > result.target:
+            print(f"warning: --allow-spill replaced {name}'s files with a build past its page target", file=sys.stderr)
         bad += not result.ok
         if args.preview:
             for img in preview(result.pdf):
@@ -198,6 +200,10 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--as-sent", action="store_true",
                    help="re-render a version already applied with as it was sent, without guardrails added since "
                         "(not a copy to send again)")
+    s.add_argument("--allow-spill", action="store_true",
+                   help="replace the real files with a build that spills past its page target (default: it is "
+                        "written as <name>.spill.pdf beside them, which stay untouched, and the build fails). "
+                        "The build it replaces is kept as <name>.prev.pdf either way")
     s.set_defaults(fn=cmd_build)
 
     s = sub.add_parser("cover", help="render a markdown cover letter to .docx + .pdf with the resume's letterhead; "
