@@ -182,14 +182,17 @@ def _publish(result: BuildResult, final_docx: Path, allow_spill: bool) -> None:
 
 
 def build(version: str, out_dir: Path = DEFAULT_OUT, enforce_facts: bool = True,
-          content: Path | None = None, as_sent: bool = False, allow_spill: bool = False) -> BuildResult:
+          content: Path | None = None, as_sent: bool = False, allow_spill: bool = False,
+          copy: bool = True) -> BuildResult:
     """Render a version. A build is a copy to send, so a version already applied with is held to every
     guardrail, the ones added since it was sent too (see facts.check); `as_sent` re-renders it as it was sent,
     without those.
 
     Nothing already in out_dir (or a copy_to folder) is replaced until the new build has rendered, passed the
     fact checks and hit its page target. One that spills past it is written as <name>.spill.pdf beside them and
-    comes back with held_back set, unless allow_spill. The build it replaces is kept as <name>.prev.pdf."""
+    comes back with held_back set, unless allow_spill. The build it replaces is kept as <name>.prev.pdf.
+    copy=False leaves the copy_to folders alone (a trial build into a scratch folder: another tool reading a
+    copy, such as a fit scorer keyed to the file's bytes, never sees it)."""
     content = content or content_dir()
     spec = resolve(version, content)
     if enforce_facts and (problems := facts.check(spec, content, reuse=not as_sent)):
@@ -203,7 +206,7 @@ def build(version: str, out_dir: Path = DEFAULT_OUT, enforce_facts: bool = True,
     with tempfile.TemporaryDirectory(prefix=".resume-kit-", dir=final.parent) as tmp:  # same filesystem: the move is atomic
         result = typeset(spec, version, Path(tmp) / final.name, spec.pages)
         _publish(result, final, allow_spill)
-    if not result.held_back:
+    if copy and not result.held_back:
         for folder in spec.meta.get("copy_to", []):
             dest = Path(folder).expanduser()
             dest.mkdir(parents=True, exist_ok=True)

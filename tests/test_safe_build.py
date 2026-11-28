@@ -63,6 +63,16 @@ def test_the_summary_names_the_pages_the_lines_over_and_the_untouched_files(rend
     assert "--allow-spill" in text and "AWS Certified Security" in text
 
 
+def test_no_copy_leaves_the_copy_to_folders_alone(renders, variant, tmp_path):
+    build("t", variant)
+    (tmp_path / "jobwatch" / "t.pdf").write_bytes(b"pdf the scorer reads")
+    trial = tmp_path / "trial"
+    assert cli.main(["build", "t", "--out", str(trial), "--no-copy"]) == 0
+    assert (trial / "t.pdf").read_bytes() == b"pdf 1"
+    assert (tmp_path / "jobwatch" / "t.pdf").read_bytes() == b"pdf the scorer reads"
+    assert build("t", trial, copy=False).copies == []
+
+
 def test_the_cli_exits_non_zero_with_the_error_and_keeps_the_old_pdf(renders, content, variant, capsys):
     argv = ["build", "t", "--out", str(variant)]
     assert cli.main(argv) == 0

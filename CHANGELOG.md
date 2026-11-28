@@ -10,3 +10,4 @@
 
 - `resume build --allow-spill` (MCP `build_version`: `allow_spill`) replaces the files with a spilled build anyway, with a warning.
 - The build a good one replaces is kept as `<name>.prev.pdf` / `.prev.docx` (one generation); a spilled build never replaces it.
+- `resume build --no-copy` leaves each version's `copy_to` folders alone, so a trial build (`--all --out` into a scratch folder, to count which versions spill) never replaces the copy another tool reads, such as a fit scorer keyed to the file's bytes.

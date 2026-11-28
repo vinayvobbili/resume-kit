@@ -98,7 +98,8 @@ def cmd_build(args) -> int:
     bad = 0
     for name in names:
         try:
-            result = build(name, Path(args.out), as_sent=args.as_sent, allow_spill=args.allow_spill)
+            result = build(name, Path(args.out), as_sent=args.as_sent, allow_spill=args.allow_spill,
+                           copy=not args.no_copy)
         except BuildError as e:  # one version that can't be sent again doesn't stop the rest of --all
             print(f"error: {e}", file=sys.stderr)
             bad += 1
@@ -204,6 +205,9 @@ def main(argv: list[str] | None = None) -> int:
                    help="replace the real files with a build that spills past its page target (default: it is "
                         "written as <name>.spill.pdf beside them, which stay untouched, and the build fails). "
                         "The build it replaces is kept as <name>.prev.pdf either way")
+    s.add_argument("--no-copy", action="store_true",
+                   help="leave each version's copy_to folders alone: a trial build (say, --all --out into a "
+                        "scratch folder to count spills) never replaces the copy another tool reads")
     s.set_defaults(fn=cmd_build)
 
     s = sub.add_parser("cover", help="render a markdown cover letter to .docx + .pdf with the resume's letterhead; "
