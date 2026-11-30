@@ -8,6 +8,7 @@
 
 ### Added
 
+- `resume score --json` (and MCP `score_version`) now also say which `version` was scored, the `postings` it was judged against and when (`scored_at`, local time with its offset), so a tool that keeps the result knows what it is.
 - `resume build --allow-spill` (MCP `build_version`: `allow_spill`) replaces the files with a spilled build anyway, with a warning.
 - The build a good one replaces is kept as `<name>.prev.pdf` / `.prev.docx` (one generation); a spilled build never replaces it.
 - `resume build --no-copy` leaves each version's `copy_to` folders alone, so a trial build (`--all --out` into a scratch folder, to count which versions spill) never replaces the copy another tool reads, such as a fit scorer keyed to the file's bytes.

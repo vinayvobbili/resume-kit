@@ -87,6 +87,7 @@ resume cover acme-detection-engineer --name Alex_Rivera_Cover_Acme --to "Acme De
                                     # a markdown letter -> <out>/Alex_Rivera_Cover_Acme.{docx,pdf}; see Cover letters
 resume score acme                   # score against the version's posting (or pass posting files)
 resume score acme --brief           # just the score, the gaps, and what isn't fully met
+resume score acme --json            # everything as JSON, with the version, the postings and when it was scored (a tool can keep it)
 resume score acme --backend agy:model-a,agy:model-b,local   # try each in order; one that fails or is out of quota falls to the next
 resume answers eeo                  # standard form answers
 resume ats jobs.ashbyhq.com --js    # quirks of the ATS behind a URL, with JS helpers

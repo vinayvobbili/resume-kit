@@ -146,6 +146,15 @@ def test_scores_against_the_versions_own_posting(fake_shortlist, example_content
     assert data["matches"][0]["score"] == 71.4
 
 
+def test_the_json_says_which_version_which_posting_and_when(fake_shortlist, example_content):
+    data = score.score("acme")
+    assert data["version"] == "acme"
+    assert data["postings"] == [str(example_content / "postings" / "acme-detection-engineer.md")]
+    assert data["backend"] == "agy:claude-sonnet-5-5-high"  # the scorer that answered, with its model
+    assert datetime.fromisoformat(data["scored_at"]).tzinfo is not None  # local time with its offset
+    assert 0 <= (datetime.now().astimezone() - datetime.fromisoformat(data["scored_at"])).total_seconds() < 60
+
+
 def test_an_agy_model_out_of_quota_falls_to_the_next_model_then_local(fake_shortlist, monkeypatch, tmp_path):
     quota = tmp_path / "quota"  # exit 3 / RESOURCE_EXHAUSTED for every model but the second one and local
     quota.write_text(f"#!{sys.executable}\nimport sys\na = sys.argv\nm = a[a.index('--model') + 1] if '--model' in a else ''\n"

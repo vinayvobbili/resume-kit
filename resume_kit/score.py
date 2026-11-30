@@ -157,6 +157,10 @@ def score(version: str, postings: list[Path] | None = None, backend: str | None 
         m["gap_notes"] = {g: [f"{r.id}: {r.why}" for r in rails.forbidden if r.find(g)] for g in m.get("gaps", [])}
     data["pdf"] = str(built.pdf)
     data["pages"] = built.pages
+    # What a stored score needs to say what it was: the version, the postings it was judged against, and when
+    data["version"] = version
+    data["postings"] = [str(p) for p in postings]
+    data["scored_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
     return data
 
 
