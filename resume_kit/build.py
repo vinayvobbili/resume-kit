@@ -108,8 +108,11 @@ def render_docx(doc, out: Path) -> None:
 
 def to_pdf(docx: Path) -> Path:
     soffice = _need("soffice", "brew install --cask libreoffice")
-    subprocess.run([soffice, "--headless", "--convert-to", "pdf", "--outdir", str(docx.parent), str(docx)],
-                   check=True, capture_output=True)
+    # A profile of its own: two builds at once on the shared profile make the second soffice exit 1.
+    with tempfile.TemporaryDirectory(prefix="resume-kit-lo-") as profile:
+        subprocess.run([soffice, f"-env:UserInstallation={Path(profile).as_uri()}", "--headless",
+                        "--convert-to", "pdf", "--outdir", str(docx.parent), str(docx)],
+                       check=True, capture_output=True)
     return docx.with_suffix(".pdf")
 
 
