@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- `resume draft` no longer picks a project's own line together with an "Also:" line that names it, which made the build fail its fact checks. A version that has both anyway is built with that project taken out of the "Also:" line, and the build says so.
 - A drafted version's PDF name keeps acronyms in capitals: `..._Staff_AI_Engineer.pdf`, not `..._Staff_Ai_Engineer.pdf`. Each word is spelled as the version's title spells it, else a known acronym (AI, ML, SRE, QA, UI, API, AWS and the like) in capitals, else capitalized. Names already written to a version are left as they are.
 - `resume build` no longer overwrites a good PDF and .docx with a build that spills past its page target. Builds render in a temp folder and are moved into place only once they hit the target; a spilled build is written as `<name>.spill.pdf` / `.spill.docx` beside the real files, exits non-zero with the page count and lines over, and leaves the files and the `copy_to` copies untouched.
 

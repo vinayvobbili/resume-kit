@@ -261,6 +261,25 @@ def test_a_sent_version_keeps_open_source_ids_removed_later(content, capsys):
         resolve("new")  # a current version still fails
 
 
+def test_a_project_is_never_both_on_its_own_line_and_in_the_also_line(content):
+    from resume_kit import draft
+
+    # draft: the two never get picked together
+    profile = (content / "profile.yaml").read_text()
+    also = "    also_scan: 'Also: sigma-lint (a rule linter), globex-cli'\n"
+    (content / "profile.yaml").write_text(profile.replace("    iam_diff:", also + "    iam_diff:"))
+    write_variant(content, "two", {"extends": "base", "output": "two", "open_source": ["sigma_lint", "iam_diff"]})
+    d = draft.draft("twice", "sigma-lint linter for Sigma rules, globex-cli. " * 3, parent="two")
+    assert facts.named_twice(resolve(d.name).open_source) == []
+    assert len(resolve(d.name).open_source) == 2
+    # build: a version that has both anyway (edited by hand or by a model) is trimmed, not refused
+    lines = ["acme-scan: finds things", "Also: acme-scan (finds, fast), globex-cli (maps, too), widgetry"]
+    trimmed, notes = facts.trim_also(lines)
+    assert trimmed == [lines[0], "Also: globex-cli (maps, too), widgetry"] and "acme-scan" in notes[0]
+    assert facts.named_twice(trimmed) == []
+    assert facts.trim_also(["acme-scan: finds things", "Also: acme-scan (finds)"])[0] == lines[:1]
+
+
 def test_no_summary_line_when_no_sent_version_has_removed_ids(content, capsys):
     assert cli.main(["check"]) == 0
     assert "skipped" not in capsys.readouterr().out

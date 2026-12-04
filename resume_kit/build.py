@@ -195,9 +195,15 @@ def build(version: str, out_dir: Path = DEFAULT_OUT, enforce_facts: bool = True,
     fact checks and hit its page target. One that spills past it is written as <name>.spill.pdf beside them and
     comes back with held_back set, unless allow_spill. The build it replaces is kept as <name>.prev.pdf.
     copy=False leaves the copy_to folders alone (a trial build into a scratch folder: another tool reading a
-    copy, such as a fit scorer keyed to the file's bytes, never sees it)."""
+    copy, such as a fit scorer keyed to the file's bytes, never sees it).
+
+    A project with a line of its own is taken out of the "Also:" line first (facts.trim_also), with a note,
+    unless as_sent."""
     content = content or content_dir()
     spec = resolve(version, content)
+    trimmed: list[str] = []
+    if not as_sent:
+        spec.open_source, trimmed = facts.trim_also(spec.open_source)
     if enforce_facts and (problems := facts.check(spec, content, reuse=not as_sent)):
         applied = spec.meta.get("applied")
         why = (f"\n{version} was sent on {applied}, before these rules: a copy to send again must pass them. "
@@ -209,6 +215,7 @@ def build(version: str, out_dir: Path = DEFAULT_OUT, enforce_facts: bool = True,
     with tempfile.TemporaryDirectory(prefix=".resume-kit-", dir=final.parent) as tmp:  # same filesystem: the move is atomic
         result = typeset(spec, version, Path(tmp) / final.name, spec.pages)
         _publish(result, final, allow_spill)
+    result.notes += trimmed
     if copy and not result.held_back:
         for folder in spec.meta.get("copy_to", []):
             dest = Path(folder).expanduser()

@@ -71,13 +71,50 @@ def load(content: Path | None = None) -> Guardrails:
     return Guardrails(rules("forbidden"), rules("required"))
 
 
+def _own_lines(open_source: list[str]) -> list[str]:
+    """The projects that lead a line of their own ("name: ..." or "name (...): ...")."""
+    return [m.group(1) for item in open_source if not item.startswith("Also:")
+            if (m := re.match(r"([\w][\w.-]*)\s*[:(]", item))]
+
+
 def named_twice(open_source: list[str]) -> list[str]:
     """Projects with a line of their own that an "Also:" line names again (a screener reads it as padding)."""
     also = " ".join(item for item in open_source if item.startswith("Also:"))
-    leads = [m.group(1) for item in open_source if not item.startswith("Also:")
-             if (m := re.match(r"([\w][\w.-]*)\s*[:(]", item))]
-    return [f"named twice: {p} has its own line and is in the Also: line too" for p in leads
+    return [f"named twice: {p} has its own line and is in the Also: line too" for p in _own_lines(open_source)
             if re.search(rf"(?<![\w-]){re.escape(p)}(?![\w-])", also, re.IGNORECASE)]
+
+
+def _entries(text: str) -> list[str]:
+    """An "Also:" line's entries: split at the commas outside parentheses."""
+    out, depth, start = [], 0, 0
+    for i, c in enumerate(text):
+        depth += {"(": 1, ")": -1}.get(c, 0)
+        if c == "," and depth <= 0:
+            out.append(text[start:i])
+            start = i + 1
+    return [e.strip() for e in [*out, text[start:]] if e.strip()]
+
+
+def trim_also(open_source: list[str]) -> tuple[list[str], list[str]]:
+    """The lines with each project that has a line of its own taken out of the "Also:" line (a line left with
+    no entries goes too), and a note for each one taken out. Entries are only removed, never reworded. A project
+    that another entry merely mentions is left for named_twice to report."""
+    own = {p.lower() for p in _own_lines(open_source)}
+    lines, notes = [], []
+    for item in open_source:
+        if not item.startswith("Also:"):
+            lines.append(item)
+            continue
+        entries = _entries(item.removeprefix("Also:"))
+        names = [m.group(0) if (m := re.match(r"[\w][\w.-]*", e)) else "" for e in entries]
+        keep = [e for e, n in zip(entries, names, strict=True) if n.lower() not in own]
+        if len(keep) == len(entries):
+            lines.append(item)
+            continue
+        notes += [f"left {n} out of the Also: line: it has a line of its own" for n in names if n.lower() in own]
+        if keep:
+            lines.append("Also: " + ", ".join(keep))
+    return lines, notes
 
 
 def check(spec: Spec, content: Path | None = None, reuse: bool = False) -> list[str]:

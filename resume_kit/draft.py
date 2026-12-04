@@ -208,8 +208,12 @@ def draft(name: str, posting_text: str, title: str | None = None, parent: str | 
             if len(chosen) == len(current):
                 break
             # Profiles keep alternate wordings of one fact (short and long, per audience): use one.
-            if not any(rel.overlaps(i, j) for j in used + chosen):
-                chosen.append(i)
+            if any(rel.overlaps(i, j) for j in used + chosen):
+                continue
+            # A project gets its own line or a place in the "Also:" line, never both (resume check fails it).
+            if section == "open_source" and guardrails.named_twice([facts[j] for j in [*chosen, i]]):
+                continue
+            chosen.append(i)
         used.extend(chosen)
         if chosen != current:
             changed[section] = (current, chosen)
