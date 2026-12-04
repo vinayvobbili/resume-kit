@@ -201,7 +201,8 @@ def draft(name: str, posting_text: str, title: str | None = None, parent: str | 
     used: list[str] = []  # everything picked so far, across sections
 
     def pick(section: str, current: list[str], pool: list[str]) -> list[str]:
-        current = [i for i in current if i not in dropped]
+        # A sent parent may still name a project the profile has since dropped: it is a record there, not a pick here
+        current = [i for i in current if i not in dropped and i in facts]
         # The parent's picks first, so ties keep its order; then the rest of the profile.
         pool = current + [i for i in pool if i not in current and i not in dropped]
         chosen: list[str] = []

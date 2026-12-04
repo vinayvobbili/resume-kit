@@ -296,6 +296,15 @@ def test_a_project_is_never_both_on_its_own_line_and_in_the_also_line(content):
     assert facts.trim_also(["acme-scan: finds things", "Also: acme-scan (finds)"])[0] == lines[:1]
 
 
+def test_a_draft_extends_a_sent_version_that_names_a_removed_project(content):
+    from resume_kit import draft
+
+    write_variant(content, "sent", {"extends": "base", "output": "sent", "applied": "2026-01-05",
+                                    "open_source": ["gone_tool", "sigma_lint"]})
+    d = draft.draft("after", "sigma-lint linter for Sigma rules. " * 3, parent="sent")  # was KeyError: 'gone_tool'
+    assert len(resolve(d.name).open_source) == 1
+
+
 def test_no_summary_line_when_no_sent_version_has_removed_ids(content, capsys):
     assert cli.main(["check"]) == 0
     assert "skipped" not in capsys.readouterr().out
