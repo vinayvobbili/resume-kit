@@ -2,7 +2,15 @@ import shutil
 
 import pytest
 
+from resume_kit.build import ensure_node_deps
 from resume_kit.content import EXAMPLE_CONTENT
+
+
+def pytest_configure(config):
+    """In a fresh checkout, pytest-xdist's workers would each find node_modules missing and run `npm install` into
+    the same folder at once: the controller installs it once, before they start."""
+    if not hasattr(config, "workerinput") and shutil.which("node") and shutil.which("npm"):
+        ensure_node_deps()
 
 
 @pytest.fixture(autouse=True)

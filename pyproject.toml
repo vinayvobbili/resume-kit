@@ -14,7 +14,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.14"]
+dev = ["pytest>=8", "pytest-xdist", "ruff>=0.14"]
 
 [project.scripts]
 resume = "resume_kit.cli:main"
