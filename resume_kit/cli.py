@@ -11,7 +11,7 @@ from pathlib import Path
 
 import yaml
 
-from . import apply, cover, draft, facts, score, trace
+from . import apply, cover, draft, facts, score, terms, trace
 from .build import DEFAULT_OUT, BuildError, build, preview
 from .content import ContentError, content_dir, library, list_versions, picked, raw_version, resolve
 
@@ -144,6 +144,57 @@ def cmd_score(args) -> int:
     return 1 if data.get("errors") else 0
 
 
+def cmd_terms(args) -> int:
+    found = terms.load()
+    if args.json:
+        print(json.dumps(found, indent=2, ensure_ascii=False, default=str))
+        return 0
+    for term, entry in found.items():
+        backing = [f"backed by {', '.join(entry['backed_by'])}" if entry.get("backed_by") else "",
+                   f"in your words: {entry['said']}" if entry.get("said") else ""]
+        print(f"{term}: {'; '.join(b for b in backing if b)} ({entry.get('confirmed', '')})")
+    return 0
+
+
+def cmd_add_term(args) -> int:
+    """Confirm terms (with --backed-by or --said) and show them on one of the version's skills lines."""
+    if args.remove:
+        rows = [{"term": t, "removed": terms.remove(args.version, t)} for t in args.terms]
+    else:
+        if (args.backed_by or args.said) and not args.dry_run:
+            for t in args.terms:
+                terms.confirm(t, args.backed_by, args.said or "")
+        act = terms.plan if args.dry_run else terms.add
+        rows = [act(args.version, t, args.near or "", args.line or "") for t in args.terms]
+    if args.json:
+        print(json.dumps(rows, indent=2, ensure_ascii=False))
+        return 0
+    for r in rows:
+        if "removed" in r:
+            print(f"{r['term']}: {'taken off' if r['removed'] else 'was not on'} {args.version}")
+        else:
+            print(f"{r['term']} {'would go' if args.dry_run else 'goes'} on {r['line']}:\n  {r['after']}")
+    return 0
+
+
+def cmd_plan_terms(args) -> int:
+    """For tools: [{term, near}] as JSON on stdin, what adding each would print, changing nothing."""
+    try:
+        asks = json.loads(sys.stdin.read() or "[]")
+    except ValueError:
+        raise ContentError("plan-terms reads a JSON list of {term, near} on stdin") from None
+    rows = []
+    for a in asks if isinstance(asks, list) else []:
+        if not isinstance(a, dict) or not a.get("term"):
+            continue
+        try:
+            rows.append(terms.plan(args.version, str(a["term"]), str(a.get("near") or "")))
+        except ContentError as e:
+            rows.append({"term": str(a["term"]), "error": str(e)})
+    print(json.dumps(rows, indent=2, ensure_ascii=False))
+    return 0
+
+
 def cmd_answers(args) -> int:
     print(yaml.safe_dump(apply.answers(args.section), sort_keys=False, allow_unicode=True), end="")
     return 0
@@ -250,6 +301,29 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--brief", action="store_true",
                    help="print only the score, the gaps, and the requirements not fully met")
     s.set_defaults(fn=cmd_score)
+
+    s = sub.add_parser("terms", help="the keywords you confirmed are true of you, and what backs each (terms.yaml)")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_terms)
+
+    s = sub.add_parser("add-term", help="show a confirmed keyword on one of a version's skills lines; with "
+                       "--backed-by or --said, confirm it first (only what you say is true of you)")
+    s.add_argument("version")
+    s.add_argument("terms", nargs="+", metavar="term")
+    s.add_argument("--backed-by", action="append", default=[], metavar="ID",
+                   help="a fact in profile.yaml that shows the term in other words (repeatable)")
+    s.add_argument("--said", help="where and how the term is true of you, in your own words")
+    s.add_argument("--near", help="the fact that backs it, to pick the skills line most like it")
+    s.add_argument("--line", help="the skills id to add it to (default: the one most like the fact that backs it)")
+    s.add_argument("--dry-run", action="store_true", help="print the line it would change; change nothing")
+    s.add_argument("--remove", action="store_true", help="take the term off the version (it stays confirmed)")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_add_term)
+
+    s = sub.add_parser("plan-terms", help="for tools: what adding each term would print (JSON [{term, near}] on "
+                       "stdin), changing nothing")
+    s.add_argument("version")
+    s.set_defaults(fn=cmd_plan_terms)
 
     s = sub.add_parser("answers", help="standard application-form answers")
     s.add_argument("section", nargs="?")

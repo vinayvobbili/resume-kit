@@ -34,7 +34,8 @@ LIST_KEYS = ("skills", "open_source", "certs")
 SCALAR_KEYS = ("headline", "summary", "certs_inline", "pages", "undated_education", "hide_contact", "waive",
                "replace_contact")
 # this version's own; not inherited. copy_to: folders a build also copies the PDF into (another tool reads it there)
-OWN_KEYS = ("title", "output", "posting", "applied", "notes", "copy_to", "education_lines")
+# add_terms: confirmed keywords appended to this version's skills lines (terms.py)
+OWN_KEYS = ("title", "output", "posting", "applied", "notes", "copy_to", "education_lines", "add_terms")
 
 
 class ContentError(ValueError):
@@ -262,6 +263,11 @@ def resolve(name: str, content: Path | None = None) -> Spec:
     education = [_education(e, bool(v.get("undated_education"))) for e in profile["education"]]
     if lines := pick(v.get("education_lines", []), profile["skills"], "education_lines"):
         education[0]["lines"] = lines
+    skills = pick(v["skills"], profile["skills"], "skills")
+    if extra := v.get("add_terms"):  # confirmed keywords this version appends to its skills lines (terms.py)
+        from .terms import apply as with_terms
+        skills = [with_terms(i, text, list(extra.get(i) or []))
+                  for i, text in zip([i for i in v["skills"] if i not in drop], skills, strict=True)]
 
     return Spec(
         name=profile["name"],
@@ -271,7 +277,7 @@ def resolve(name: str, content: Path | None = None) -> Spec:
         headline=v["headline"],
         contact=[swap.get(c, c) for c in profile["contact"] if not any(h in c for h in hide)],
         summary=v["summary"],
-        skills=pick(v["skills"], profile["skills"], "skills"),
+        skills=skills,
         roles=roles,
         open_source_heading=profile["open_source"]["heading"],
         open_source=pick(v.get("open_source", []), profile["open_source"]["items"], "open_source"),

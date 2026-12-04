@@ -18,6 +18,7 @@ resume-kit looks for content in the `--content` flag, then `$RESUME_KIT_CONTENT`
 profile.yaml          every fact that can appear, keyed by id; `pages:` sets the page target
 variants/<name>.yaml  one resume version: headline, summary, and which ids in what order
 guardrails.yaml       forbidden claims and required facts, each with its reason
+terms.yaml            keywords you confirmed are true of you, and what backs each (`resume add-term`)
 postings/             saved job descriptions, for `resume score`
 answers.yaml          your standard application-form answers (copy answers.example.yaml)
 ```
@@ -58,6 +59,20 @@ resume draft acme-sre posting.md --title "Acme — Senior SRE"   # or: some-comm
 
 The draft extends the existing version that reads most like the posting and keeps its shape (how many skills, bullets and open-source items), so the page target holds. A version that leaves a role off or shows one without dates is never chosen on its own; pass `--from` to extend one anyway. It picks and orders ids by how much of the posting's wording each fact shares, uses only one wording of a fact when the profile keeps several, and never picks a fact that a forbidden guardrail matches (a retired project, say). Nothing is reworded: the headline and summary stay the parent's until you tailor them, so the guardrails still hold. It also lists posting terms that no fact mentions: possible gaps, or just different wording.
 
+## Keywords you confirmed
+
+A posting often asks for a word your facts show in other words: "fine-tuned a reranker" is machine learning, and an applicant tracking system's keyword search only finds the word itself. `terms.yaml` in the content folder lists the keywords you confirmed are true of you, each with what backs it: the ids of facts that show it (`backed_by`), or where and how it is true in your own words (`said`). A version shows one with `add_terms:`, which appends it to one of that version's skills lines, never to the shared fact:
+
+```sh
+resume add-term acme "machine learning" --backed-by rerank_eval   # confirm it from a fact, and add it to acme
+resume add-term acme Kubernetes --said "Ran the team's two Kubernetes clusters for two years"
+resume add-term acme Kubernetes --dry-run                         # print the line it would change
+resume add-term acme Kubernetes --remove                          # off the version again; it stays confirmed
+resume terms                                                      # what you confirmed, and what backs each
+```
+
+The line is the skills line most like the fact that backs it (`--near ID`, or name one with `--line`). `add_terms` is the version's own, like `title`, and `resume check` fails a version that adds a term nobody confirmed or adds to a skills line it doesn't show. Build afterwards: the page target still holds. jobwatch's ATS check does this from a click, showing the fact and the new line first.
+
 ## Guardrails
 
 `guardrails.yaml` lists claims that must never appear (with the reason) and facts that must. They're checked on every build, which also makes it safe to let an AI assistant write versions.
@@ -82,6 +97,7 @@ resume facts northwind --version acme  # every fact id in a section, acme's pick
 resume trace acme                   # each headline and summary claim with the facts behind it; flags unbacked ones
 resume trace --text letter.md       # the same for a cover letter or message (greeting and signature skipped)
 resume draft acme-sre posting.md    # draft a tailored version from a posting
+resume add-term acme Kubernetes --said "..."  # confirm a keyword in your words and show it on acme's skills
 resume check                        # guardrails on every version
 resume build acme --preview         # -> ~/Downloads/<output>.{docx,pdf}; page JPEGs go to ~/.cache/resume-kit/previews
 resume build --all --out /tmp/x     # RESUME_KIT_OUT also sets the default directory

@@ -17,7 +17,7 @@ def call(name, args):
 def test_tools_are_registered():
     names = {t.name for t in asyncio.run(server.list_tools())}
     assert names == {"list_versions", "show_version", "check_facts", "build_version", "build_cover_letter", "score_version",
-                     "draft_version", "application_answers", "ats_playbook"}
+                     "draft_version", "add_term", "application_answers", "ats_playbook"}
 
 
 @pytest.mark.skipif(not all(shutil.which(t) for t in ("node", "soffice", "pdfinfo", "pdftotext")),

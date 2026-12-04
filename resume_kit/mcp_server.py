@@ -8,7 +8,7 @@ from pathlib import Path
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
-from . import apply, cover, draft, facts, score
+from . import apply, cover, draft, facts, score, terms
 from .build import DEFAULT_OUT, build, preview
 from .content import ContentError, content_dir, raw_version, resolve
 from .content import list_versions as _list_versions
@@ -123,6 +123,25 @@ def score_version(version: str, postings: list[str] | None = None, backend: str 
     guardrail says are real, which must not be papered over."""
     return score.score(version, [Path(p) for p in postings] if postings else None,
                        backend=backend or os.environ.get("RESUME_KIT_BACKEND"))
+
+
+@server.tool()
+def add_term(version: str, term: str, backed_by: list[str] | None = None, said: str | None = None,
+             near: str | None = None, remove: bool = False) -> dict:
+    """Show a keyword the candidate confirmed on one of a version's skills lines (that version only), then
+    build_version. A term must be confirmed first, and this does it with exactly one of: backed_by, the ids of
+    profile facts that show it in other words, which the candidate agreed support it; or said, the candidate's own
+    words for where and how it is true of them, quoted as they gave it. Never write `said` yourself and never
+    confirm a term the candidate didn't. near: the fact that backs it, to pick the skills line most like it.
+    remove: take it off the version again (it stays confirmed). Returns the line before and after."""
+    try:
+        if remove:
+            return {"term": term, "removed": terms.remove(version, term)}
+        if backed_by or said:
+            terms.confirm(term, backed_by or [], said or "")
+        return terms.add(version, term, near or "")
+    except ContentError as e:
+        raise ToolError(str(e)) from e
 
 
 @server.tool()

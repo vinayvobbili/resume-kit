@@ -147,4 +147,8 @@ def check(spec: Spec, content: Path | None = None, reuse: bool = False) -> list[
     problems = load(content).violations(spec.text(), applied, tuple(spec.meta.get("waive", [])))
     if reuse and spec.meta.get("removed_ids"):
         problems.append(f"unknown open_source id(s) {spec.meta['removed_ids']}: removed from the profile since it was sent")
-    return problems + ([] if applied else named_twice(spec.open_source) + misfiled(spec, content))
+    if applied:
+        return problems
+    from . import terms  # a keyword a version shows must be one the person confirmed
+    problems += terms.problems(spec.version, picked(spec.version, content)["skills"], content)
+    return problems + named_twice(spec.open_source) + misfiled(spec, content)
