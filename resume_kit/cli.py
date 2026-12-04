@@ -138,7 +138,7 @@ def cmd_draft(args) -> int:
 
 
 def cmd_score(args) -> int:
-    data = score.score(args.version, [Path(p) for p in args.postings], backend=args.backend)
+    data = score.score(args.version, [Path(p) for p in args.postings], backend=args.backend, context=args.context)
     print(json.dumps(data, indent=2, ensure_ascii=False) if args.json else score.to_text(data, brief=args.brief),
           end="")
     return 1 if data.get("errors") else 0
@@ -297,6 +297,9 @@ def main(argv: list[str] | None = None) -> int:
                         "next). Default $RESUME_KIT_BACKEND, else the `scoring:` block of jobwatch.yaml in the "
                         "content dir, else agy then local. Free scorers only: the paid claude API is used only as "
                         "claude:<model> until YYYY-MM-DD, until that day (an API credit that ends)")
+    s.add_argument("--context", metavar="FILE",
+                   help="facts beyond the resume, one per line (where you are based, your work authorization), added to "
+                        "what the scorer reads: shortlist-ai blinds the resume's own location")
     s.add_argument("--json", action="store_true", help="print shortlist's full JSON")
     s.add_argument("--brief", action="store_true",
                    help="print only the score, the gaps, and the requirements not fully met")

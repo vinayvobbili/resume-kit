@@ -99,11 +99,12 @@ def credit_open(entry: str, now: datetime | None = None) -> bool:
         return False
 
 
-def _shortlist(backend: str, pdf: Path, postings: list[Path]) -> dict:
+def _shortlist(backend: str, pdf: Path, postings: list[Path], context: Path | None = None) -> dict:
     name, model = _split(backend)
     # cwd=CACHE so shortlist's .shortlist-cache/ lands there and reruns reuse extractions.
     proc = subprocess.run([find_shortlist(), "jobs", str(pdf), *map(str, postings), "--format", "json",
-                           "--backend", name, *(["--model", model] if model else [])],
+                           "--backend", name, *(["--model", model] if model else []),
+                           *(["--context", str(context)] if context else [])],
                           cwd=CACHE, capture_output=True, text=True, check=False)
     if proc.returncode:
         # With --format json shortlist can put its error on stdout and leave stderr empty: show whichever says why
@@ -116,8 +117,13 @@ def _shortlist(backend: str, pdf: Path, postings: list[Path]) -> dict:
 
 
 def score(version: str, postings: list[Path] | None = None, backend: str | None = None,
-          content: Path | None = None) -> dict:
+          content: Path | None = None, context: Path | None = None) -> dict:
+    """context: a text file of facts beyond the resume, one per line (where you are based, your work authorization),
+    that shortlist-ai adds to the profile the scorer reads: it blinds the resume's own location."""
     content = content or content_dir()
+    context = Path(context).expanduser().resolve() if context else None
+    if context and not context.is_file():
+        raise ContentError(f"context file not found: {context}")
     spec = resolve(version, content)
     postings = [Path(p).expanduser().resolve() for p in postings] if postings else []
     if not postings:
@@ -144,7 +150,7 @@ def score(version: str, postings: list[Path] | None = None, backend: str | None 
     for b in backends:  # in order: one that fails (no key, out of quota) hands the job to the next
         b = split_until(b)[0]
         try:
-            data = _shortlist(b, built.pdf, postings)
+            data = _shortlist(b, built.pdf, postings, context)
             break
         except ScoreError as e:
             failed[b] = str(e)

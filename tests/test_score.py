@@ -67,6 +67,19 @@ def test_claude_in_a_shared_backend_list_is_skipped_with_a_notice(fake_shortlist
     assert "⚠️  skipped claude: the paid claude backend is never used for scoring" in score.to_text(data)
 
 
+def test_context_facts_reach_shortlist(fake_shortlist, tmp_path, monkeypatch):
+    facts = tmp_path / "about.txt"
+    facts.write_text("Based in the United States (Boulder, CO; the state of Colorado)\n")
+    monkeypatch.chdir(tmp_path)
+    score.score("acme", backend="local", context="about.txt")  # relative: shortlist runs from the cache dir
+    argv = json.loads(fake_shortlist.read_text())
+    assert argv[argv.index("--context") + 1] == str(facts.resolve())
+    score.score("acme", backend="local")
+    assert "--context" not in json.loads(fake_shortlist.read_text())
+    with pytest.raises(ContentError, match="context file not found"):
+        score.score("acme", backend="local", context=tmp_path / "gone.txt")
+
+
 UNTIL = "claude:claude-sonnet-5-5 until 2026-12-20"
 
 
