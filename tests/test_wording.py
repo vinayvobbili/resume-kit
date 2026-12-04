@@ -17,6 +17,8 @@ def write_variant(content, name, data):
 
 def test_a_draft_never_carries_another_postings_headline_and_summary(content):
     # acme was written for another employer's posting; it reads closest, so the draft extends it for its picks
+    # a general version that only inherits acme's wording is no neutral source either
+    write_variant(content, "detect-general", {"extends": "acme", "title": "Detection, general", "output": "y"})
     d = draft.draft("globex-detect", POSTING, title="Globex: Staff Detection Engineer")
     assert d.parent == "acme"
     spec, base = resolve("globex-detect"), resolve("base")

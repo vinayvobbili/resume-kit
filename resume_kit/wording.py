@@ -65,11 +65,12 @@ def setter(name: str, content: Path) -> str:
 
 
 def general(content: Path | None = None, exclude: str = "") -> list[str]:
-    """Versions written for no posting and never sent (base.yaml and the like): where neutral wording comes from."""
+    """Versions written for no posting and never sent (base.yaml and the like), whose headline is their own: where
+    neutral wording comes from. One that inherits it carries the wording of the version it extends, maybe a job's."""
     content = content or content_dir()
     out = []
     for v in list_versions(content):
-        if v == exclude:
+        if v == exclude or setter(v, content) != v:
             continue
         raw = raw_version(v, content)
         if not raw.get("posting") and not raw.get("applied") and raw.get("headline") and raw.get("summary"):
