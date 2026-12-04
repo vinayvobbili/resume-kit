@@ -21,7 +21,8 @@ def test_list_as_json_names_each_versions_file(capsys):
     assert cli.main(["list", "--json"]) == 0
     got = {v["name"]: v for v in json.loads(capsys.readouterr().out)}
     assert set(got) == {"acme", "base"}
-    assert got["acme"]["output"] and set(got["acme"]) == {"name", "title", "output", "posting", "applied", "own_summary"}
+    assert got["acme"]["output"] and set(got["acme"]) == {"name", "title", "output", "posting", "applied", "own_summary",
+                                                             "wording"}
     assert got["acme"]["own_summary"] is True
 
 

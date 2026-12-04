@@ -11,24 +11,19 @@ from pathlib import Path
 
 import yaml
 
-from . import apply, cover, draft, facts, score, terms, trace
+from . import apply, cover, draft, facts, pagefit, score, terms, trace, wording
 from .build import DEFAULT_OUT, BuildError, build, preview
 from .content import ContentError, content_dir, library, list_versions, picked, raw_version, resolve
 
 
 def cmd_list(args) -> int:
     if args.json:  # for tools that keep a version's PDF (jobwatch finds the version that built a resume by its output)
-        own = [(name, raw_version(name)) for name in list_versions()]
-        variants = content_dir() / "variants"
-
-        def worded(name: str) -> bool:
-            """The version's own file sets a headline or summary (a fresh `resume draft` inherits both)."""
-            mine = yaml.safe_load((variants / f"{name}.yaml").read_text(encoding="utf-8")) or {}
-            return bool(mine.get("headline") or mine.get("summary"))
+        own = [(name, raw_version(name), wording.state(name)) for name in list_versions()]
+        # own_summary: the headline and summary were written for this version (or reviewed for it), as `wording` says
         print(json.dumps([{"name": name, "title": v.get("title", ""), "output": v.get("output", ""),
                            "posting": v.get("posting", ""), "applied": str(v.get("applied") or ""),
-                           "own_summary": worded(name)}
-                          for name, v in own], indent=2, ensure_ascii=False))
+                           "own_summary": w["ready"], "wording": w}
+                          for name, v, w in own], indent=2, ensure_ascii=False))
         return 0
     print(f"content: {content_dir()}")
     for name in list_versions():
@@ -135,6 +130,46 @@ def cmd_draft(args) -> int:
     d = draft.draft(args.name, text, title=args.title, parent=args.parent, output=args.output, force=args.force)
     print(d.summary())
     return 0
+
+
+def cmd_wording(args) -> int:
+    """Show where a version's headline and summary come from; with --set, check and write new ones; with
+    --reviewed, record that you read them and they fit."""
+    names = list_versions() if args.all else [args.version] if args.version else []
+    if not names:
+        print("name a version, or use --all", file=sys.stderr)
+        return 2
+    if args.set and args.version:
+        text = sys.stdin.read() if args.set == "-" else Path(args.set).expanduser().read_text(encoding="utf-8")
+        headline, summary = wording.load_set(text)
+        if args.check:
+            problems, notes = wording.fit(args.version, headline, summary, strict=bool(args.by))
+            row = {"version": args.version, "problems": problems, "notes": notes}
+            print(json.dumps(row, indent=2, ensure_ascii=False) if args.json else "\n".join(problems + notes) or "passes")
+            return 1 if problems else 0
+        rows = [wording.set_wording(args.version, headline, summary, by=args.by or "")]
+    elif args.reviewed and args.version:
+        rows = [wording.review(args.version)]
+    else:
+        rows = [wording.state(n) for n in names]
+        if args.titles and args.version:
+            rows[0]["titles"] = wording.titles()
+    if args.json:
+        print(json.dumps(rows if args.all else rows[0], indent=2, ensure_ascii=False))
+    else:
+        print("\n".join(wording.to_text(r) for r in rows))
+    return 0
+
+
+def cmd_fit_page(args) -> int:
+    got = pagefit.fit_page(args.version, most=args.most)
+    if args.json:
+        print(json.dumps(got, indent=2, ensure_ascii=False))
+    else:
+        print(f"{got['version']}: {got['note']}"
+              + (f"\n  added {', '.join(got['added'])}" if got["added"] else "")
+              + (f"\n  took off {', '.join(got['removed'])}" if got["removed"] else ""))
+    return 0 if got["pages"] <= got["target"] else 1
 
 
 def cmd_score(args) -> int:
@@ -287,6 +322,27 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--output", help="output file stem")
     s.add_argument("--force", action="store_true", help="overwrite an existing version")
     s.set_defaults(fn=cmd_draft)
+
+    s = sub.add_parser("wording", help="where a version's headline and summary come from, and whether they were "
+                       "written for its posting; --set checks and writes new ones, --reviewed records that they fit")
+    s.add_argument("version", nargs="?")
+    s.add_argument("--all", action="store_true", help="every version")
+    s.add_argument("--set", metavar="FILE", help="{headline, summary} as JSON or YAML (- for stdin): checked against "
+                   "your facts, then written to the version")
+    s.add_argument("--by", help="the model that wrote them (held to every check: each claim traced to a fact, no "
+                   "title or rank you never had); leave it out for your own words")
+    s.add_argument("--check", action="store_true", help="with --set: say what fails, write nothing")
+    s.add_argument("--reviewed", action="store_true", help="you read them as they are and they fit this job")
+    s.add_argument("--titles", action="store_true", help="also list the titles a written headline may lead with")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_wording)
+
+    s = sub.add_parser("fit-page", help="fill a version's last page (or pull it back within its target) with the "
+                       "confirmed facts most relevant to its posting; renders a few times")
+    s.add_argument("version")
+    s.add_argument("--most", type=int, default=pagefit.MOST_TRIES, help="most renders to try (a few seconds each)")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_fit_page)
 
     s = sub.add_parser("score", help="score a version against job postings with shortlist-ai")
     s.add_argument("version")

@@ -3,8 +3,10 @@
 The draft extends the existing version that reads most like the posting and keeps its
 shape (how many skills, bullets per role, and open-source items it shows, so the page
 count holds), then picks and orders ids by how much of the posting's wording each fact
-shares. Nothing is written or reworded: headline and summary stay the parent's until a
-person tailors them, and every line still comes from profile.yaml, so the guardrails hold.
+shares. Nothing is written or reworded: every line still comes from profile.yaml, so the
+guardrails hold. The headline and summary are never the parent's when the parent was written
+for another posting: they start as the closest general version's (one written for no posting,
+such as base), recorded in the draft's `wording:` block, until they are tailored (wording.py).
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ from pathlib import Path
 import yaml
 
 from . import facts as guardrails
+from . import wording
 from .build import NAME_MAX
 from .content import ContentError, content_dir, list_versions, load_profile, raw_version, resolve
 
@@ -111,7 +114,8 @@ class Draft:
             out.append(f"  {section}: {note}")
         if self.forbidden:
             out.append(f"  never picked, a guardrail forbids: {', '.join(self.forbidden)}")
-        out.append("  headline and summary are the parent's: tailor them with confirmed facts only")
+        out.append(f"  headline and summary: {wording.state(self.name, self.path.parent.parent)['why']} "
+                   "Tailor them with confirmed facts only (`resume wording` checks and records them).")
         if self.missing_terms:
             out.append(f"  posting terms no fact mentions (gaps, or different wording): {', '.join(self.missing_terms)}")
         return "\n".join(out)
@@ -192,6 +196,14 @@ def draft(name: str, posting_text: str, title: str | None = None, parent: str | 
     posting_path.parent.mkdir(parents=True, exist_ok=True)
     posting_path.write_text(posting_text.strip() + "\n", encoding="utf-8")
     data["posting"] = f"postings/{name}.md"
+    # The parent is often a version tailored for another employer's role: its headline and summary were written for
+    # that job. Start from a general version's instead (one written for no posting), and say so (wording.py).
+    general = wording.closest_general(posting_text, content, exclude=name)
+    if general and wording.setter(parent, content) != general:
+        g = raw_version(general, content)
+        data["headline"], data["summary"] = str(g["headline"]).strip(), " ".join(str(g["summary"]).split())
+        data[wording.KEY] = {"source": "general", "from": general,
+                             "digest": wording.digest(data["headline"], data["summary"])}
 
     # A fact a guardrail forbids (retired, or corrected since) would fail `resume check`, so it's never picked.
     rails = guardrails.load(content).forbidden
@@ -237,8 +249,8 @@ def draft(name: str, posting_text: str, title: str | None = None, parent: str | 
             del data[section]
 
     header = (f"# Drafted by `resume draft` from postings/{name}.md, extending {parent}.\n"
-              "# Ids are ordered by relevance to the posting. headline and summary are inherited:\n"
-              "# tailor them with confirmed facts, then `resume check`, `resume build`, `resume score`.\n")
+              "# Ids are ordered by relevance to the posting. headline and summary are not yet written for it\n"
+              "# (see wording:): tailor them with confirmed facts (`resume wording`), then `resume build`.\n")
     path.write_text(header + yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=110), encoding="utf-8")
     # The version's name and title usually name the company, which is never a gap.
     ignore = set(tokens(f"{name.replace('-', ' ')} {title or ''}"))

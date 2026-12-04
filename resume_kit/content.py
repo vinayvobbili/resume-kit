@@ -35,7 +35,8 @@ SCALAR_KEYS = ("headline", "summary", "certs_inline", "pages", "undated_educatio
                "replace_contact")
 # this version's own; not inherited. copy_to: folders a build also copies the PDF into (another tool reads it there)
 # add_terms: confirmed keywords appended to this version's skills lines (terms.py)
-OWN_KEYS = ("title", "output", "posting", "applied", "notes", "copy_to", "education_lines", "add_terms")
+# wording: where the headline and summary came from (wording.py)
+OWN_KEYS = ("title", "output", "posting", "applied", "notes", "copy_to", "education_lines", "add_terms", "wording")
 
 
 class ContentError(ValueError):
@@ -134,6 +135,25 @@ def _read(path: Path) -> dict:
         return yaml.safe_load(path.read_text()) or {}
     except FileNotFoundError:
         raise ContentError(f"not found: {path}") from None
+
+
+def set_own(path: Path, values: dict) -> None:
+    """Replace top-level keys in a version file, leaving the rest of it (comments too) as it is: each key's block is
+    taken out and the new values are added at the end; a value of None removes the key."""
+    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    out, inside = [], False
+    for line in lines:
+        if any(line.startswith(f"{k}:") for k in values):
+            inside = True
+            continue
+        if inside and (line.startswith((" ", "\t", "-")) or not line.strip()):
+            continue
+        inside = False
+        out.append(line)
+    text = "".join(out).rstrip("\n") + "\n"
+    if keep := {k: v for k, v in values.items() if v is not None}:
+        text += yaml.safe_dump(keep, sort_keys=False, allow_unicode=True, width=110)
+    path.write_text(text, encoding="utf-8")
 
 
 def load_profile(content: Path | None = None) -> dict:
