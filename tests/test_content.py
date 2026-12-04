@@ -21,7 +21,18 @@ def test_list_as_json_names_each_versions_file(capsys):
     assert cli.main(["list", "--json"]) == 0
     got = {v["name"]: v for v in json.loads(capsys.readouterr().out)}
     assert set(got) == {"acme", "base"}
-    assert got["acme"]["output"] and set(got["acme"]) == {"name", "title", "output", "posting", "applied"}
+    assert got["acme"]["output"] and set(got["acme"]) == {"name", "title", "output", "posting", "applied", "own_summary"}
+    assert got["acme"]["own_summary"] is True
+
+
+def test_list_as_json_says_a_fresh_draft_has_no_summary_of_its_own(tmp_path, monkeypatch, capsys):
+    content = tmp_path / "content"
+    shutil.copytree(cli.content_dir(), content)
+    monkeypatch.setenv("RESUME_KIT_CONTENT", str(content))
+    write_variant(content, "globex-sre", {"extends": "acme", "title": "Globex: SRE"})
+    assert cli.main(["list", "--json"]) == 0
+    got = {v["name"]: v["own_summary"] for v in json.loads(capsys.readouterr().out)}
+    assert got["globex-sre"] is False and got["acme"] is True
 
 
 def test_facts_lists_every_id_and_numbers_a_versions_picks(capsys):

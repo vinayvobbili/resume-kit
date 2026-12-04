@@ -19,8 +19,15 @@ from .content import ContentError, content_dir, library, list_versions, picked, 
 def cmd_list(args) -> int:
     if args.json:  # for tools that keep a version's PDF (jobwatch finds the version that built a resume by its output)
         own = [(name, raw_version(name)) for name in list_versions()]
+        variants = content_dir() / "variants"
+
+        def worded(name: str) -> bool:
+            """The version's own file sets a headline or summary (a fresh `resume draft` inherits both)."""
+            mine = yaml.safe_load((variants / f"{name}.yaml").read_text(encoding="utf-8")) or {}
+            return bool(mine.get("headline") or mine.get("summary"))
         print(json.dumps([{"name": name, "title": v.get("title", ""), "output": v.get("output", ""),
-                           "posting": v.get("posting", ""), "applied": str(v.get("applied") or "")}
+                           "posting": v.get("posting", ""), "applied": str(v.get("applied") or ""),
+                           "own_summary": worded(name)}
                           for name, v in own], indent=2, ensure_ascii=False))
         return 0
     print(f"content: {content_dir()}")

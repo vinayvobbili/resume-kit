@@ -9,6 +9,7 @@
 
 ### Added
 
+- `resume list --json` says whether each version sets its own headline or summary (`own_summary`). A fresh `resume draft` inherits both from its parent, so a tool that attaches the built PDF can label it a draft until someone tailors them.
 - `resume score --json` (and MCP `score_version`) now also say which `version` was scored, the `postings` it was judged against and when (`scored_at`, local time with its offset), so a tool that keeps the result knows what it is.
 - `resume build --allow-spill` (MCP `build_version`: `allow_spill`) replaces the files with a spilled build anyway, with a warning.
 - The build a good one replaces is kept as `<name>.prev.pdf` / `.prev.docx` (one generation); a spilled build never replaces it.
