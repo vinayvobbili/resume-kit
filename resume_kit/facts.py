@@ -16,7 +16,7 @@ from pathlib import Path
 
 import yaml
 
-from .content import ContentError, Spec, content_dir
+from .content import ContentError, Spec, content_dir, load_profile, picked
 
 
 @dataclass(frozen=True)
@@ -117,11 +117,34 @@ def trim_also(open_source: list[str]) -> tuple[list[str], list[str]]:
     return lines, notes
 
 
+def employer_work(profile: dict) -> dict[str, str]:
+    """Open-source items that read as work done for an employer, which would print under the wrong heading: each
+    id with what gave it away ("in-house", or the name of a role's employer). An id listed in
+    `open_source.public` is confirmed public work and is left alone."""
+    names = set()
+    for role in profile["roles"]:
+        head = role["org"].split(",")[0]  # "Globex Corporation (GC), Boulder, CO": the name, and the short one
+        names |= {n.strip() for n in (re.sub(r"\([^)]*\)", "", head), *re.findall(r"\(([^)]*)\)", head))}
+    patterns = [r"(?i:\bin[- ]house\b)", *(rf"(?<![\w-]){re.escape(n)}(?![\w-])" for n in sorted(names) if n)]
+    public = set(profile["open_source"].get("public", []))
+    return {i: m.group(0) for i, text in profile["open_source"]["items"].items() if i not in public
+            if (m := re.search("|".join(patterns), text))}
+
+
+def misfiled(spec: Spec, content: Path | None = None) -> list[str]:
+    """The employer work a version picks as open source."""
+    flagged = employer_work(load_profile(content))
+    return [f"employer work under {spec.open_source_heading!r}: {i} says {flagged[i]!r}; move it to that role's "
+            "bullets in profile.yaml, or list the id in open_source.public if the work is public"
+            for i in picked(spec.version, content)["open_source"] if i in flagged]
+
+
 def check(spec: Spec, content: Path | None = None, reuse: bool = False) -> list[str]:
     """What a version breaks. A version already applied with skips rules added after it was sent, unless
-    `reuse`: it's about to be sent again, so every rule holds (a project named twice included)."""
+    `reuse`: it's about to be sent again, so every rule holds (a project named twice and employer work filed
+    as open source included)."""
     applied = "" if reuse else str(spec.meta.get("applied", ""))
     problems = load(content).violations(spec.text(), applied, tuple(spec.meta.get("waive", [])))
     if reuse and spec.meta.get("removed_ids"):
         problems.append(f"unknown open_source id(s) {spec.meta['removed_ids']}: removed from the profile since it was sent")
-    return problems + ([] if applied else named_twice(spec.open_source))
+    return problems + ([] if applied else named_twice(spec.open_source) + misfiled(spec, content))

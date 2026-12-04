@@ -308,6 +308,37 @@ def test_a_project_named_twice_is_caught():
     assert facts.named_twice(lines[:3] + ["Also: globex-cli, widgetry"]) == []  # widget isn't widgetry
 
 
+@pytest.mark.parametrize("text,clue", [
+    ("Added sign-in roles to the in-house ticket tool", "in-house"),
+    ("Built the alert queue at Northwind Traders", "Northwind Traders"),
+])
+def test_employer_work_filed_as_open_source_is_caught(content, text, clue):
+    from resume_kit import draft
+
+    profile = yaml.safe_load((content / "profile.yaml").read_text())
+    profile["open_source"]["items"]["roles_tool"] = text
+    (content / "profile.yaml").write_text(yaml.safe_dump(profile))
+    write_variant(content, "wrong", {"extends": "base", "output": "wrong", "open_source": ["sigma_lint", "roles_tool"]})
+    [problem] = facts.check(resolve("wrong"))
+    assert "roles_tool" in problem and repr(clue) in problem
+    d = draft.draft("fresh", "roles sign-in ticket tool alert queue. " * 3, parent="wrong")
+    assert facts.check(resolve(d.name)) == []  # a draft never picks it
+    # a sent version stays a clean record, but not one to send again
+    write_variant(content, "sent", {"extends": "wrong", "output": "sent", "applied": "2026-01-05"})
+    assert facts.check(resolve("sent")) == []
+    assert facts.check(resolve("sent"), reuse=True)
+    # confirmed public work may name an employer
+    profile["open_source"]["public"] = ["roles_tool"]
+    (content / "profile.yaml").write_text(yaml.safe_dump(profile))
+    assert facts.check(resolve("wrong")) == []
+
+
+def test_employer_short_names_count_as_whole_words_only():
+    profile = {"roles": [{"org": "Globex Corporation (GC), Boulder, CO"}],
+               "open_source": {"items": {"a": "A GC dashboard", "b": "GC-free allocator", "c": "agc: in Boulder"}}}
+    assert facts.employer_work(profile) == {"a": "GC"}
+
+
 def test_no_guardrails_file_means_no_rules(content):
     (content / "guardrails.yaml").unlink()
     assert facts.check(resolve("base")) == []

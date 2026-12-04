@@ -196,7 +196,8 @@ def draft(name: str, posting_text: str, title: str | None = None, parent: str | 
     # A fact a guardrail forbids (retired, or corrected since) would fail `resume check`, so it's never picked.
     rails = guardrails.load(content).forbidden
     forbidden = [i for i, text in facts.items() if any(r.find(text) for r in rails)]
-    dropped = set(base.get("drop", [])) | set(forbidden)  # drops are inherited, so the draft can't use these ids
+    misfiled = set(guardrails.employer_work(profile))  # employer work filed as open source fails the check too
+    dropped = set(base.get("drop", [])) | set(forbidden) | misfiled  # drops are inherited, so the draft can't use these ids
     used: list[str] = []  # everything picked so far, across sections
 
     def pick(section: str, current: list[str], pool: list[str]) -> list[str]:

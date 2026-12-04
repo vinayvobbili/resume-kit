@@ -64,6 +64,8 @@ The draft extends the existing version that reads most like the posting and keep
 
 When you correct a fact, give its rule `since: <date>`: versions you applied with before then keep checking clean, since they record what you sent. Building one is a copy to send again, so `build` holds it to every rule (`resume check --reuse` shows what it would trip); `build --as-sent` re-renders the record as it was sent.
 
+Without any rule, a version also fails when an open-source item it picks reads as work done for an employer: it says "in-house" or names the employer of one of your roles. Move that fact to the role's bullets. If the work is public all the same, list its id under `open_source.public` in `profile.yaml`.
+
 ## Page target
 
 The build fails unless the PDF hits its target (`pages:` in `profile.yaml`, or in a version), and it prints the text that spilled over, so you know what to trim. It also notes when a version is under its target or its last page is mostly blank.
