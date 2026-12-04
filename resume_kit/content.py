@@ -21,6 +21,7 @@ import os
 import re
 import sys
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 
 import yaml
@@ -154,6 +155,16 @@ def set_own(path: Path, values: dict) -> None:
     if keep := {k: v for k, v in values.items() if v is not None}:
         text += yaml.safe_dump(keep, sort_keys=False, allow_unicode=True, width=110)
     path.write_text(text, encoding="utf-8")
+
+
+def mark_applied(name: str, on: date, content: Path | None = None) -> tuple[str, bool]:
+    """Record the day a version was applied with, in its own file: (the day on record, whether this wrote it). A day
+    already there stays: it says when the version was first sent."""
+    path = (content or content_dir()) / "variants" / f"{name}.yaml"
+    if had := _read(path).get("applied"):
+        return str(had), False
+    set_own(path, {"applied": on})
+    return on.isoformat(), True
 
 
 def load_profile(content: Path | None = None) -> dict:

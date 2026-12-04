@@ -50,6 +50,7 @@ resume check                        # guardrails on every version
 resume build acme --preview         # -> ~/Downloads/<output>.{docx,pdf}
 resume cover acme-letter            # letters/acme-letter.md -> ~/Downloads/acme-letter.{docx,pdf}, the resume's letterhead
 resume score acme                   # score against the version's posting
+resume applied acme                 # record the day you applied with it (--on YYYY-MM-DD)
 ```
 
 `show`, `diff`, `facts`, `trace`, `answers` and `ats` are in the [guide](docs/guide.md), along with the options a version can set (`extends`, `drop`, `undated`, `waive`, `copy_to` and more), how drafting and `since:` guardrails work, scoring backends, the MCP tools and the ATS notes.

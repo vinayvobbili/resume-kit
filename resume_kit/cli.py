@@ -7,13 +7,14 @@ import difflib
 import json
 import os
 import sys
+from datetime import date
 from pathlib import Path
 
 import yaml
 
 from . import apply, cover, draft, facts, pagefit, score, terms, trace, wording
 from .build import DEFAULT_OUT, BuildError, build, preview
-from .content import ContentError, content_dir, library, list_versions, picked, raw_version, resolve
+from .content import ContentError, content_dir, library, list_versions, mark_applied, picked, raw_version, resolve
 
 
 def cmd_list(args) -> int:
@@ -30,6 +31,15 @@ def cmd_list(args) -> int:
         v = raw_version(name)
         applied = f"  (applied {v['applied']})" if v.get("applied") else ""
         print(f"{name:<14} {v.get('title', '')}{applied}")
+    return 0
+
+
+def cmd_applied(args) -> int:
+    day, new = mark_applied(args.version, args.on or date.today())
+    if args.json:
+        print(json.dumps({"version": args.version, "applied": day, "changed": new}))
+    else:
+        print(f"{args.version}: applied {day}" if new else f"{args.version}: already applied {day} (kept)")
     return 0
 
 
@@ -258,6 +268,13 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("show", help="print a version as plain text")
     s.add_argument("version")
     s.set_defaults(fn=cmd_show)
+
+    s = sub.add_parser("applied", help="record the day you applied with a version (its `applied:`); a day already "
+                       "there is kept")
+    s.add_argument("version")
+    s.add_argument("--on", type=date.fromisoformat, metavar="YYYY-MM-DD", help="the day (default: today)")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_applied)
 
     s = sub.add_parser("facts", help="every fact a version can pick, by id; with --version, its picks in order")
     s.add_argument("section", nargs="?", help="one section: skills, a role id, open_source or certs")
