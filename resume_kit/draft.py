@@ -117,14 +117,30 @@ class Draft:
         return "\n".join(out)
 
 
-def _slug(name: str) -> str:
-    return "_".join(w.capitalize() for w in re.split(r"[^A-Za-z0-9]+", name) if w)
+# Spelled in capitals in a file name even when the title doesn't show them ("Ai" reads as a typo).
+ACRONYMS = {"ai", "ml", "llm", "sre", "qa", "ui", "ux", "api", "aws", "gcp", "soc", "siem", "iam", "hr", "erp", "crm", "nlp", "cto", "cio", "ciso", "vp", "gis", "bi"}
+_SPECIAL = {"devops": "DevOps", "devsecops": "DevSecOps", "mlops": "MLOps", "saas": "SaaS"}
 
 
-def _output(person: str, name: str) -> str:
-    """The PDF's file stem: the person's name, "Resume", then the version's words, dropping its last words until
-    the file name fits what every application site takes (build.NAME_MAX)."""
-    stem, words = f"{person.replace(' ', '_')}_Resume", _slug(name).split("_")
+def _word(w: str, title: str = "") -> str:
+    """One word of a file name as the title spells it ("AI", "DevOps"), else a known acronym in capitals, else
+    capitalized."""
+    if spelled := re.search(rf"(?<![A-Za-z0-9]){re.escape(w)}(?![A-Za-z0-9])", title, re.IGNORECASE):
+        got = spelled.group(0)
+        if got != got.lower():  # the title says how ("AI", "DevOps"); an all-lowercase one says nothing
+            return got[0].upper() + got[1:]
+    low = w.lower()
+    return _SPECIAL.get(low) or (low.upper() if low in ACRONYMS else w.capitalize())
+
+
+def _slug(name: str, title: str = "") -> str:
+    return "_".join(_word(w, title) for w in re.split(r"[^A-Za-z0-9]+", name) if w)
+
+
+def _output(person: str, name: str, title: str = "") -> str:
+    """The PDF's file stem: the person's name, "Resume", then the version's words as the title spells them, dropping
+    its last words until the file name fits what every application site takes (build.NAME_MAX)."""
+    stem, words = f"{person.replace(' ', '_')}_Resume", _slug(name, title).split("_")
     while words and len(f"{stem}_{'_'.join(words)}.pdf") > NAME_MAX:
         words.pop()
     return "_".join([stem, *words])
@@ -170,7 +186,7 @@ def draft(name: str, posting_text: str, title: str | None = None, parent: str | 
     base = raw_version(parent, content)
 
     changed: dict[str, tuple[list, list]] = {}
-    data: dict = {"extends": parent, "title": title or name, "output": output or _output(profile["name"], name)}
+    data: dict = {"extends": parent, "title": title or name, "output": output or _output(profile["name"], name, title or "")}
 
     posting_path = content / "postings" / f"{name}.md"
     posting_path.parent.mkdir(parents=True, exist_ok=True)

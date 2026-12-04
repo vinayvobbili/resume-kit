@@ -331,6 +331,11 @@ def test_draft_orders_confirmed_facts_by_relevance(content):
     assert draft._output("Alex Rivera", "initech-senior-staff-detection-engineer-platform") == \
         "Alex_Rivera_Resume_Initech_Senior_Staff_Detection"
     assert len(draft._output("Alexandra Montgomery-Riverside", "initech-staff") + ".pdf") <= 55
+    # Acronyms keep their capitals: as the title spells them, else from the known list ("Ai" reads as a typo).
+    assert draft._output("Alex Rivera", "initech-gis-staff-ai", "INITECH GIS: Staff AI") == \
+        "Alex_Rivera_Resume_INITECH_GIS_Staff_AI"
+    assert draft._output("Alex Rivera", "globex-ai-devops", "globex: ai devops") == "Alex_Rivera_Resume_Globex_AI_DevOps"
+    assert draft._output("Alex Rivera", "umbrella-sre", "") == "Alex_Rivera_Resume_Umbrella_SRE"
     assert (content / "postings" / "acme-staff.md").read_text().startswith("Staff Detection Engineer")
     # Detection first; the parent's counts are kept.
     assert data["skills"][0] == "detection" and len(data["skills"]) == 4
