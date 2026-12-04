@@ -77,6 +77,7 @@ const children = spec.letter ? [...header, ...letterBody(spec.letter)] : [
   ...spec.education.flatMap((e) => [
     para([new TextRun({ text: e.school, bold: true }), new TextRun(' — ' + e.degree)]),
     ...(e.coursework ? [para([new TextRun({ text: 'Relevant coursework: ', italics: true }), new TextRun({ text: e.coursework, italics: true })], { indent: { left: 200 } })] : []),
+    ...(e.lines || []).map((line) => para([new TextRun({ text: line, italics: true })], { indent: { left: 200 } })),
   ]),
 
   ...(spec.certs.length ? [heading('Certifications')] : []),

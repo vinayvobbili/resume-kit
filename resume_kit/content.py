@@ -8,9 +8,11 @@ skills, roles (per role id), open_source, certs, certs_inline, pages.
 `drop:` removes ids from every list after overrides apply, and a role id there leaves
 that role off entirely; `undated:` lists role ids shown without dates, and
 `undated_education: true` leaves the `dates` off every education entry (some employers ask
-U.S. applicants to remove graduation dates). What identifies one
-application (title, output, posting, applied, notes) is never inherited: a version
-tailored from another is a different application, not a copy of the first.
+U.S. applicants to remove graduation dates). `education_lines:` lists skills ids printed as
+lines of their own under the first education entry (coursework a posting asks about, which is
+not a skill used at work). What identifies one application (title, output, posting, applied,
+notes) is never inherited, and neither is `education_lines`: a version tailored from another
+is a different application, not a copy of the first.
 """
 
 from __future__ import annotations
@@ -32,7 +34,7 @@ LIST_KEYS = ("skills", "open_source", "certs")
 SCALAR_KEYS = ("headline", "summary", "certs_inline", "pages", "undated_education", "hide_contact", "waive",
                "replace_contact")
 # this version's own; not inherited. copy_to: folders a build also copies the PDF into (another tool reads it there)
-OWN_KEYS = ("title", "output", "posting", "applied", "notes", "copy_to")
+OWN_KEYS = ("title", "output", "posting", "applied", "notes", "copy_to", "education_lines")
 
 
 class ContentError(ValueError):
@@ -119,6 +121,7 @@ class Spec:
             out.append(f"{e['school']} — {e['degree']}")
             if e.get("coursework"):
                 out.append(f"  Relevant coursework: {e['coursework']}")
+            out += [f"  {line}" for line in e.get("lines", [])]
         if self.certs:
             out += ["", "CERTIFICATIONS"]
             out += ["  •  ".join(self.certs)] if self.certs_inline else self.certs
@@ -256,6 +259,10 @@ def resolve(name: str, content: Path | None = None) -> Spec:
     if unknown:
         raise ContentError(f"{name}: replace_contact {unknown} is no contact entry; contact: {profile['contact']}")
 
+    education = [_education(e, bool(v.get("undated_education"))) for e in profile["education"]]
+    if lines := pick(v.get("education_lines", []), profile["skills"], "education_lines"):
+        education[0]["lines"] = lines
+
     return Spec(
         name=profile["name"],
         version=name,
@@ -268,7 +275,7 @@ def resolve(name: str, content: Path | None = None) -> Spec:
         roles=roles,
         open_source_heading=profile["open_source"]["heading"],
         open_source=pick(v.get("open_source", []), profile["open_source"]["items"], "open_source"),
-        education=[_education(e, bool(v.get("undated_education"))) for e in profile["education"]],
+        education=education,
         certs=pick(v.get("certs", []), profile["certs"], "certs"),
         certs_inline=bool(v.get("certs_inline", False)),
         pages=int(v.get("pages", profile.get("pages", 2))),

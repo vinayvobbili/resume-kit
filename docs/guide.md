@@ -41,6 +41,7 @@ roles:
 drop: [iam_diff]                                                          # remove ids from any list (a role id drops the role)
 undated: [contoso]                                                        # show these roles without dates
 undated_education: true                                                   # leave graduation dates off (education `dates:`)
+education_lines: [security_coursework]                                    # skills ids printed under the first school (never inherited)
 hide_contact: [github.com]                                                # leave contact entries off that contain these
 replace_contact: {alex.rivera@example.com: arivera@northwind.example}     # show another entry in one's place
 waive: [github-link]                                                      # required guardrails this version skips (never a forbidden one)

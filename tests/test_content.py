@@ -156,6 +156,22 @@ def test_education_gpa_follows_the_dates(content):
     assert resolve("t").education[0]["degree"] == "BS in Computer Science (GPA 3.9)"
 
 
+def test_education_lines_print_under_the_first_school_and_are_not_inherited(content):
+    profile = yaml.safe_load((content / "profile.yaml").read_text())
+    profile["skills"]["course"] = "Compilers: studied in graduate coursework"
+    (content / "profile.yaml").write_text(yaml.safe_dump(profile, allow_unicode=True))
+    write_variant(content, "t", {"extends": "base", "output": "t", "education_lines": ["course"]})
+    spec = resolve("t")
+    assert spec.education[0]["lines"] == ["Compilers: studied in graduate coursework"]
+    assert "\n  Compilers: studied in graduate coursework\n" in spec.text()
+    assert "Compilers: studied in graduate coursework" not in spec.skills
+    write_variant(content, "u", {"extends": "t", "output": "u"})
+    assert "lines" not in resolve("u").education[0]
+    write_variant(content, "v", {"extends": "base", "output": "v", "education_lines": ["nope"]})
+    with pytest.raises(ContentError, match="unknown education_lines id"):
+        resolve("v")
+
+
 def test_posting_and_pages_resolve_relative_to_content(content):
     write_variant(content, "t", {"extends": "base", "output": "t", "pages": 2,
                                  "posting": "postings/acme-detection-engineer.md"})
