@@ -164,10 +164,12 @@ def cmd_wording(args) -> int:
         rows = [wording.state(n) for n in names]
         if args.titles and args.version:
             rows[0]["titles"] = wording.titles()
+        if args.all and args.not_ready:
+            rows = [r for r in rows if not r["ready"]]
     if args.json:
         print(json.dumps(rows if args.all else rows[0], indent=2, ensure_ascii=False))
     else:
-        print("\n".join(wording.to_text(r) for r in rows))
+        print("\n".join(wording.to_text(r, brief=args.brief) for r in rows))
     return 0
 
 
@@ -351,6 +353,8 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--check", action="store_true", help="with --set: say what fails, write nothing")
     s.add_argument("--reviewed", action="store_true", help="you read them as they are and they fit this job")
     s.add_argument("--titles", action="store_true", help="also list the titles a written headline may lead with")
+    s.add_argument("--not-ready", action="store_true", help="with --all: only the versions that need a review")
+    s.add_argument("--brief", action="store_true", help="one line per version: state, whose, applied, headline lead")
     s.add_argument("--json", action="store_true")
     s.set_defaults(fn=cmd_wording)
 

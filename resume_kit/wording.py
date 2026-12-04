@@ -232,9 +232,13 @@ def closest_general(posting: str, content: Path, exclude: str = "") -> str | Non
     return max(options, key=overlap) if options else None
 
 
-def to_text(s: dict) -> str:
+def to_text(s: dict, brief: bool = False) -> str:
+    """A version's state for the terminal; brief: one line (what, whose, applied when), the headline's lead."""
     mark = "ready" if s["ready"] else "needs review"
     origin = f", from {s['from']}" if s["from"] else ""
+    if brief:
+        sent = f", applied {s['applied']}" if s.get("applied") else ""
+        return f"{s['version']}: {mark} ({s['source']}{origin}{sent}): {s['headline'].split('  ')[0]}"
     out = [f"{s['version']}: {mark} ({s['source']}{origin})", f"  {s['why']}", f"  headline: {s['headline']}",
            f"  summary: {s['summary']}"]
     out += [f"  note: {n}" for n in s.get("notes", [])]

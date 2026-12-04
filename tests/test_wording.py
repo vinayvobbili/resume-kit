@@ -37,6 +37,10 @@ def test_an_inherited_headline_names_the_job_it_was_written_for(content, capsys)
     got = {v["name"]: v for v in json.loads(capsys.readouterr().out)}
     assert got["globex-sre"]["own_summary"] is False and got["globex-sre"]["wording"]["source"] == "inherited"
     assert got["acme"]["own_summary"] is True  # its own, written by hand
+    assert cli.main(["wording", "--all", "--not-ready", "--brief"]) == 0  # the audit view: one line per version to read
+    lines = capsys.readouterr().out.splitlines()
+    assert any(line.startswith("globex-sre: needs review (inherited, from acme): ") for line in lines)
+    assert not any(line.startswith("acme:") for line in lines)
 
 
 def test_model_wording_is_held_to_the_facts_and_titles(content):
