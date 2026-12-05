@@ -73,6 +73,7 @@ def _split(entry: str) -> tuple[str, str | None]:
 
 
 _UNTIL = re.compile(r"\s+until\s+(\S+)\s*$")
+_MONTHLY = re.compile(r"\s+monthly\s+\S+\s*$")  # jobwatch's other way to write a credit; read once "until" is off
 
 
 def split_until(entry: str) -> tuple[str, str]:
@@ -92,7 +93,7 @@ def credit_open(entry: str, now: datetime | None = None) -> bool:
     """A claude entry with a valid `until` date that hasn't come yet in New York: the one way the paid backend is
     used. On the date itself and after, or with no date or one that isn't a date, it isn't."""
     bare, until = split_until(entry)
-    if _split(bare)[0] != "claude" or not _split(bare)[1]:
+    if _split(bare)[0] != "claude" or not _split(bare)[1] or _MONTHLY.search(bare):
         return False
     try:
         return today_eastern(now) < date.fromisoformat(until)
@@ -101,7 +102,11 @@ def credit_open(entry: str, now: datetime | None = None) -> bool:
 
 
 def skip_reason(entry: str) -> str:
-    """Why a claude entry in the chain isn't used: no `until` date, or one that has come or isn't a date."""
+    """Why a claude entry in the chain isn't used: no `until` date, one that has come or isn't a date, or a credit
+    that renews monthly (only jobwatch can count its spend against a cap)."""
+    if _MONTHLY.search(split_until(entry)[0]):
+        return ("a credit that renews monthly is spent only through jobwatch, which counts it against its caps "
+                "(`jobwatch resume-score`)")
     if not split_until(entry)[1]:
         return ("the paid claude backend is never used for scoring; only \"claude:<model> until YYYY-MM-DD\" "
                 "is, before that day")

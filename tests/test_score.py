@@ -155,6 +155,15 @@ def test_a_dated_claude_entry_on_or_after_its_day_is_skipped_with_a_notice_and_a
         score.score("acme", backend=UNTIL)
 
 
+@pytest.mark.parametrize("entry", ["claude:claude-sonnet-5-5 monthly 11",
+                                   "claude:claude-sonnet-5-5 monthly 11 until 2027-03-01"])
+def test_a_monthly_credit_is_left_to_jobwatch_and_the_skip_says_so(fake_shortlist, on, entry):
+    on("2026-11-19")  # nothing here counts spend, so a monthly credit is never spent, with or without a last day
+    data = score.score("acme", backend=f"{entry},agy,local")
+    assert data["backend"] == "agy" and "claude" not in json.loads(fake_shortlist.read_text())
+    assert "spent only through jobwatch" in data["skipped_why"][entry]
+
+
 def test_the_chain_from_jobwatch_yaml_can_carry_a_dated_claude_entry(tmp_path, fake_shortlist, on):
     on("2026-11-19")
     (tmp_path / "jobwatch.yaml").write_text(
