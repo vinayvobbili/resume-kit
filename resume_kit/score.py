@@ -34,6 +34,10 @@ try:
 except (ImportError, KeyError):  # no tz database (Windows without tzdata): a fixed offset, an hour off in summer at worst
     EASTERN = timezone(timedelta(hours=-5))
 DEFAULT_CHAIN = ("agy:claude-sonnet-5-5-high", "agy:gemini-4-hydrogen-medium", "agy:gemini-4-argon-high", "local")
+# jobwatch sets this on a `resume score` whose Claude step it chose and counts itself: don't ask it, or count, again
+COUNTED_ENV = "RESUME_KIT_CREDIT_PLANNED"
+JOBWATCH_ENV = "RESUME_KIT_JOBWATCH"  # jobwatch's executable, when it isn't on PATH or in ~/.local/bin
+JOBWATCH_TIMEOUT = 120
 
 
 class ScoreError(RuntimeError):
@@ -105,12 +109,81 @@ def skip_reason(entry: str) -> str:
     """Why a claude entry in the chain isn't used: no `until` date, one that has come or isn't a date, or a credit
     that renews monthly (only jobwatch can count its spend against a cap)."""
     if _MONTHLY.search(split_until(entry)[0]):
-        return ("a credit that renews monthly is spent only through jobwatch, which counts it against its caps "
-                "(`jobwatch resume-score`)")
+        return ("a credit that renews monthly is spent only through jobwatch, which counts it against its caps: put "
+                "the entry in scoring.fallback of the content folder's jobwatch.yaml, with jobwatch installed")
     if not split_until(entry)[1]:
         return ("the paid claude backend is never used for scoring; only \"claude:<model> until YYYY-MM-DD\" "
                 "is, before that day")
     return "its credit window ended (or its date isn't one: YYYY-MM-DD), so the claude backend isn't used"
+
+
+def monthly_credit(content: Path) -> bool:
+    """Whether the content folder's jobwatch.yaml has a Claude credit that renews monthly in scoring.fallback."""
+    try:
+        listed = (yaml.safe_load((content / "jobwatch.yaml").read_text()) or {}).get("scoring", {}).get("fallback")
+    except (OSError, yaml.YAMLError, AttributeError):
+        return False
+    return any(_split(str(e))[0] == "claude" and _MONTHLY.search(split_until(str(e))[0])
+               for e in ([listed] if isinstance(listed, str) else listed or []))
+
+
+def find_jobwatch() -> str | None:
+    """jobwatch's executable: $RESUME_KIT_JOBWATCH, else on PATH, beside this Python, or in ~/.local/bin (an MCP
+    server or a launchd job often has neither of the last two on PATH)."""
+    beside = os.pathsep.join([str(Path(sys.executable).parent), str(Path.home() / ".local" / "bin")])
+    return os.environ.get(JOBWATCH_ENV) or shutil.which("jobwatch") or shutil.which("jobwatch", path=beside)
+
+
+def _jobwatch(content: Path, args: list[str], stdin: str | None = None) -> dict:
+    """`jobwatch resume-credit ...` on the content folder's watchlist: its JSON answer."""
+    exe = find_jobwatch()
+    if not exe:
+        raise ScoreError(f"jobwatch isn't installed here (or set {JOBWATCH_ENV} to its `jobwatch` executable)")
+    try:
+        proc = subprocess.run([exe, "-c", str(content.resolve() / "jobwatch.yaml"), "resume-credit", *args],
+                              input=stdin, capture_output=True, text=True, timeout=JOBWATCH_TIMEOUT, check=False)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise ScoreError(f"jobwatch couldn't be asked: {e}") from None
+    if proc.returncode:
+        if "invalid choice: 'resume-credit'" in proc.stderr:
+            raise ScoreError("this jobwatch is too old to count what a resume score spends: update it")
+        said = (proc.stderr.strip() or proc.stdout.strip() or f"exit {proc.returncode}").splitlines()[-1]
+        raise ScoreError(f"jobwatch couldn't be asked: {said[-300:]}")
+    try:
+        answer = json.loads(proc.stdout)
+    except json.JSONDecodeError:
+        answer = None
+    if not isinstance(answer, dict):
+        raise ScoreError("jobwatch's answer wasn't JSON: update it")
+    return answer
+
+
+def _through_jobwatch(content: Path, backends: list[str]) -> tuple[list[str], str, dict[str, str]]:
+    """With a monthly credit, jobwatch says whether Claude may score now (its caps, pauses and ledger): (the chain to
+    try, the credit entry whose spend to report to it, "" for none, and {entry left out: why}). Claude is in the chain
+    only as that credit's step: when jobwatch can't be asked, or names none, it is left out."""
+    claudes = [b for b in backends if _split(b)[0] == "claude"]
+    try:
+        plan = _jobwatch(content, ["plan", "--backend", ",".join(backends)])
+    except ScoreError as e:
+        return [b for b in backends if b not in claudes], "", {c: str(e) for c in claudes}
+    chain = [b.strip() for b in str(plan.get("backend") or "").split(",") if b.strip()]
+    entry = str(plan.get("credit") or "")
+    left = {str(p["scorer"]): str(p["why"]) for p in plan.get("passed") or []}
+    if not entry:
+        chain = [b for b in chain if _split(b)[0] != "claude"]
+        left = left or {c: "jobwatch named no credit it may spend" for c in claudes}
+    return chain, entry, left
+
+
+def _count(content: Path, entry: str, backend: str, data: dict) -> str:
+    """Report a Claude run to jobwatch's ledger (`data`: shortlist's JSON, with its token usage): a line saying what it
+    cost, or that it couldn't be counted."""
+    try:
+        said = _jobwatch(content, ["spend", "--entry", entry], json.dumps({**data, "backend": backend}))
+    except ScoreError as e:
+        return f"What Claude spent isn't in jobwatch's ledger: {e}"
+    return str(said.get("spent") or "")
 
 
 def keychain_item(content: Path) -> str:
@@ -159,7 +232,9 @@ def _shortlist(backend: str, pdf: Path, postings: list[Path], context: Path | No
 def score(version: str, postings: list[Path] | None = None, backend: str | None = None,
           content: Path | None = None, context: Path | None = None) -> dict:
     """context: a text file of facts beyond the resume, one per line (where you are based, your work authorization),
-    that shortlist-ai adds to the profile the scorer reads: it blinds the resume's own location."""
+    that shortlist-ai adds to the profile the scorer reads: it blinds the resume's own location.
+    With a monthly Claude credit in the content folder's jobwatch.yaml, a list that names Claude is put to jobwatch
+    first (_through_jobwatch), and what Claude then uses goes in its ledger."""
     content = content or content_dir()
     context = Path(context).expanduser().resolve() if context else None
     if context and not context.is_file():
@@ -175,6 +250,11 @@ def score(version: str, postings: list[Path] | None = None, backend: str | None 
             raise ContentError(f"posting not found: {p}")
 
     backends = [b.strip() for b in backend.split(",") if b.strip()] if backend else configured_chain(content)
+    credit, left = "", {}  # jobwatch's credit entry to report spend on, and {entry it left out: why}
+    if any(_split(b)[0] == "claude" for b in backends) and not os.environ.get(COUNTED_ENV) and monthly_credit(content):
+        backends, credit, left = _through_jobwatch(content, backends)
+        if not backends:
+            raise ScoreError("no scorer to try. " + "; ".join(f"{b} skipped: {why}" for b, why in left.items()))
     # A shared list like RESUME_KIT_BACKEND=claude,agy,local may name the paid backend: skip it, don't fail. Only a
     # claude entry with an `until` date that hasn't come (an API credit that ends) is used: it goes first.
     skipped = [b for b in backends if _split(b)[0] == "claude" and not credit_open(b)] if len(backends) > 1 else []
@@ -187,18 +267,38 @@ def score(version: str, postings: list[Path] | None = None, backend: str | None 
     CACHE.mkdir(parents=True, exist_ok=True)
     built = build(version, CACHE / "builds", content=content, copy=False)  # for scoring only: filed nowhere
     failed: dict[str, str] = {}
+    empty: list[tuple[str, dict]] = []  # runs that answered with errors and no score
+    spent: list[str] = []
     for b in backends:  # in order: one that fails (no key, out of quota) hands the job to the next
         b = split_until(b)[0]
         try:
             data = _shortlist(b, built.pdf, postings, context, content)
-            break
         except ScoreError as e:
             failed[b] = str(e)
+            continue
+        if credit and _split(b)[0] == "claude":  # at once: what was paid for counts even without a score
+            spent.append(_count(content, credit, b, data))
+        # shortlist exits 0 when every call failed (an account out of credit): that scorer failed too
+        if data.get("matches") or not data.get("errors"):
+            break
+        failed[b] = "shortlist gave no score: " + "; ".join(f"{k}: {v}" for k, v in data["errors"].items())[-2000:]
+        empty.append((b, data))
     else:
-        raise ScoreError("\n".join(f"{b}: {why}" for b, why in failed.items()))
+        paid = [(name, d) for name, d in empty if _split(name)[0] == "claude"]
+        if not paid:
+            raise ScoreError("\n".join(f"{b}: {why}" for b, why in failed.items()))
+        b, data = paid[0]  # nothing scored: hand back Claude's answer, so a caller that counts its spend sees it
+        del failed[b]
+    # Claude runs that gave no score before another scorer answered, for a caller that keeps its own ledger
+    if also := [{"backend": name, "usage": d["usage"]} for name, d in empty
+                if name != b and _split(name)[0] == "claude" and d.get("usage")]:
+        data["also_spent"] = also
+    skipped = [*left, *skipped]
     data["backend"], data["failed_backends"], data["skipped_backends"] = b, failed, skipped
     # Why each was skipped, in the result itself: an MCP caller gets the JSON, never to_text's notices
-    data["skipped_why"] = {s: skip_reason(s) for s in skipped}
+    data["skipped_why"] = {s: left.get(s) or skip_reason(s) for s in skipped}
+    if line := "; ".join(s for s in spent if s):
+        data["credit_spend"] = line
 
     rails = facts.load(content)
     for m in data.get("matches", []):
@@ -222,8 +322,11 @@ def to_text(data: dict, brief: bool = False) -> str:
     """brief: only the score, the gaps, and the requirements not fully met (what's left to fix)."""
     by = f" with {data['backend']}" if data.get("backend") else ""
     out = [f"Scored {data['pdf']} ({data['pages']} page(s)){by}"]
-    out += [f"⚠️  skipped {b}: {skip_reason(b)}" for b in data.get("skipped_backends", [])]
+    out += [f"⚠️  skipped {b}: {data.get('skipped_why', {}).get(b) or skip_reason(b)}"
+            for b in data.get("skipped_backends", [])]
     out += [f"⚠️  {b} failed, so it fell back: {_why(why)}" for b, why in data.get("failed_backends", {}).items()]
+    if data.get("credit_spend"):
+        out.append(data["credit_spend"])
     out += [f"⚠️  resume flag: {f}" for f in data.get("flags", [])]
     for m in data.get("matches", []):
         out += ["", f"{m['job']['title']}: {m['score']:.0f}/100, must-haves {m['must_haves_met']}/{m['must_haves_total']}",
