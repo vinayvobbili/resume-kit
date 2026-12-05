@@ -12,9 +12,19 @@ from pathlib import Path
 
 import yaml
 
-from . import apply, cover, draft, facts, folders, organize, pagefit, score, terms, trace, wording
+from . import apply, cover, draft, facts, folders, gaps, organize, pagefit, score, terms, trace, wording
 from .build import BuildError, build, preview
-from .content import ContentError, content_dir, library, list_versions, mark_applied, picked, raw_version, resolve
+from .content import (
+    ContentError,
+    content_dir,
+    library,
+    list_versions,
+    load_profile,
+    mark_applied,
+    picked,
+    raw_version,
+    resolve,
+)
 
 OUT_HELP = "output directory (default: $RESUME_KIT_OUT, else the library in resume-kit.yaml, else ~/Downloads)"
 
@@ -47,6 +57,23 @@ def cmd_applied(args) -> int:
 
 def cmd_show(args) -> int:
     print(resolve(args.version).text(), end="")
+    return 0
+
+
+def cmd_gaps(args) -> int:
+    profile = load_profile()
+    for b in profile["career_breaks"]:
+        print(f"Shown as a career break: {b['dates']}" + (f" ({b['reason']})" if b["reason"] else ""))
+    found = gaps.find(profile, least=args.months)
+    if not found:
+        print(f"No gap of {args.months} months or more between your jobs"
+              + (" that a career break doesn't already show." if profile["career_breaks"] else "."))
+        return 0
+    for g in found:
+        where = f"after {g.after}" + (f", before {g.before}" if g.before else ", to now")
+        print(f"Gap: {g.dates()} ({g.months} months), {where}")
+    print("\nTo show it plainly, add this to profile.yaml. Fill in only what is true, or leave it blank:\n")
+    print(gaps.block(found), end="")
     return 0
 
 
@@ -314,6 +341,11 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--version", help="number the facts this version picks, in its order; - marks the rest")
     s.add_argument("--width", type=int, default=0, help="cut each fact's text to this many characters")
     s.set_defaults(fn=cmd_facts)
+
+    s = sub.add_parser("gaps", help="time between your jobs that no career break shows yet, with a profile.yaml "
+                       "block for each (its dates filled in, the rest left to you)")
+    s.add_argument("--months", type=int, default=6, help="the shortest gap to list (default: 6 months)")
+    s.set_defaults(fn=cmd_gaps)
 
     s = sub.add_parser("trace", help="each claim in a version's headline and summary, with the fact that backs it; "
                        "flags claims no fact backs (exit 1 if any)")

@@ -116,7 +116,7 @@ class Spec:
         out += [f"• {s}" for s in self.skills]
         out += ["", "PROFESSIONAL EXPERIENCE"]
         for r in self.roles:
-            out.append(f"{r['title']}  |  {r['org']}" + (f"  —  {r['dates']}" if r["dates"] else ""))
+            out.append(r["title"] + (f"  |  {r['org']}" if r["org"] else "") + (f"  —  {r['dates']}" if r["dates"] else ""))
             out += [f"• {b}" for b in r["bullets"]]
         if self.open_source:
             out += ["", self.open_source_heading.upper()]
@@ -189,6 +189,12 @@ def load_profile(content: Path | None = None) -> dict:
         claim(i, "open_source")
     for i in profile["certs"]:
         claim(i, "certs")
+    from .gaps import breaks  # a career break: dated, its own words only, never a job (gaps.py)
+    profile["career_breaks"] = breaks(profile)
+    for b in profile["career_breaks"]:
+        claim(b["id"], "career_breaks")
+        for i in b["activities"]:
+            claim(i, f"career_breaks.{b['id']}")
     return profile
 
 
@@ -284,6 +290,9 @@ def resolve(name: str, content: Path | None = None) -> Spec:
     unknown_roles = (set(v["roles"]) | set(v["undated"])) - {r["id"] for r in profile["roles"]}
     if unknown_roles:
         raise ContentError(f"{name}: unknown role id(s) {sorted(unknown_roles)}")
+    if profile["career_breaks"]:  # shown where their dates fall, unless this version drops one (gaps.py)
+        from .gaps import as_role, place
+        roles = place(roles, [as_role(b, drop) for b in profile["career_breaks"] if b["id"] not in drop])
     hide = v.get("hide_contact", [])
     unmatched = [h for h in hide if not any(h in c for c in profile["contact"])]
     if unmatched:

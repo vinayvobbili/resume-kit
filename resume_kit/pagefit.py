@@ -28,8 +28,10 @@ KEEP_PER_ROLE = 2
 def _trial(spec, roles: dict[str, list[str]], profile: dict, folder: Path, n: int) -> tuple[int, float]:
     trial = copy.copy(spec)
     by_id = {r["id"]: r for r in profile["roles"]}
-    trial.roles = [{**shown, "bullets": [by_id[rid]["bullets"][i] for i in roles[rid]]}
-                   for rid, shown in zip(roles, spec.roles, strict=True)]  # both in the profile's order
+    jobs = [r for r in spec.roles if not r.get("break")]  # a career break keeps its place and its own lines
+    redone = {id(shown): {**shown, "bullets": [by_id[rid]["bullets"][i] for i in roles[rid]]}
+              for rid, shown in zip(roles, jobs, strict=True)}  # both in the profile's order
+    trial.roles = [redone.get(id(r), r) for r in spec.roles]
     result = typeset(trial, spec.version, folder / f"try{n}.docx", spec.pages)
     return result.pages, result.fill
 

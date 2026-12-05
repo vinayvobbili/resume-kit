@@ -30,7 +30,7 @@ const role = (title, org, dates) => new Paragraph({
   tabStops: [{ type: TabStopType.RIGHT, position: 10800 }],
   children: [
     new TextRun({ text: title, bold: true }),
-    new TextRun({ text: '  |  ' + org }),
+    ...(org ? [new TextRun({ text: '  |  ' + org })] : []),  // a career break with no reason given has none
     ...(dates ? [new TextRun({ text: '\t' + dates, italics: true })] : []),
   ],
 });

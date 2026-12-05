@@ -50,6 +50,29 @@ copy_to: [~/.local/share/jobwatch/resume]                                 # fold
 company: Acme                                                             # its folder in the library, when the title and file name don't say
 ```
 
+## A career break
+
+Time away from work (caring for family, health, study, a move) reads best said plainly, with its dates, rather than
+left as an unexplained gap. Add it to `profile.yaml` beside your roles:
+
+```yaml
+career_breaks:
+- id: family_break
+  dates: Mar 2022 – Present
+  reason: Full-time caregiver for a family member     # optional, your own words
+  activities:                                         # optional: only what you really did
+    cloud_course: Completed an online course in cloud architecture
+```
+
+It prints in Professional Experience where its dates fall, as **Career Break | Full-time caregiver for a family
+member** with its dates, and the activities as bullets. A break can't have a title or an employer: it is never shown
+as a job, and resume-kit adds nothing you didn't write. Leave the reason and activities out and it shows only
+"Career Break" and the dates, which is enough. Every version shows it; `drop: [family_break]` leaves it off one.
+
+`resume gaps` lists the gaps of six months or more (`--months N` for another length) between your jobs, and since the
+last one, that no break shows yet, with a block like the one above for each: the dates filled in, the rest left blank
+for you.
+
 ## Drafting from a posting
 
 To start a tailored version from a job posting, let resume-kit draft it:
