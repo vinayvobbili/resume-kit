@@ -13,6 +13,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -99,13 +100,47 @@ def credit_open(entry: str, now: datetime | None = None) -> bool:
         return False
 
 
-def _shortlist(backend: str, pdf: Path, postings: list[Path], context: Path | None = None) -> dict:
+def skip_reason(entry: str) -> str:
+    """Why a claude entry in the chain isn't used: no `until` date, or one that has come or isn't a date."""
+    if not split_until(entry)[1]:
+        return ("the paid claude backend is never used for scoring; only \"claude:<model> until YYYY-MM-DD\" "
+                "is, before that day")
+    return "its credit window ended (or its date isn't one: YYYY-MM-DD), so the claude backend isn't used"
+
+
+def keychain_item(content: Path) -> str:
+    """The macOS keychain item holding the Anthropic API key: jobwatch.yaml's `scoring.keychain`, else "anthropic"."""
+    try:
+        block = (yaml.safe_load((content / "jobwatch.yaml").read_text()) or {}).get("scoring") or {}
+    except (OSError, yaml.YAMLError, AttributeError):
+        block = {}
+    return str(block.get("keychain") or "anthropic")
+
+
+def _claude_env(content: Path) -> dict | None:
+    """The environment for a claude run: as it is when ANTHROPIC_API_KEY is set, else with the key read from the
+    macOS keychain (the way jobwatch scores), so the dated credit works from an MCP server or a launchd job that
+    doesn't read the shell profile. None when there's nothing to add. The key is never printed."""
+    if os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN") or sys.platform != "darwin":
+        return None
+    try:
+        proc = subprocess.run(["security", "find-generic-password", "-s", keychain_item(content), "-w"],
+                              capture_output=True, text=True, timeout=30, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    key = proc.stdout.strip() if proc.returncode == 0 else ""
+    return {**os.environ, "ANTHROPIC_API_KEY": key} if key else None
+
+
+def _shortlist(backend: str, pdf: Path, postings: list[Path], context: Path | None = None,
+               content: Path | None = None) -> dict:
     name, model = _split(backend)
+    env = _claude_env(content or content_dir()) if name == "claude" else None
     # cwd=CACHE so shortlist's .shortlist-cache/ lands there and reruns reuse extractions.
     proc = subprocess.run([find_shortlist(), "jobs", str(pdf), *map(str, postings), "--format", "json",
                            "--backend", name, *(["--model", model] if model else []),
                            *(["--context", str(context)] if context else [])],
-                          cwd=CACHE, capture_output=True, text=True, check=False)
+                          cwd=CACHE, capture_output=True, text=True, check=False, env=env)
     if proc.returncode:
         # With --format json shortlist can put its error on stdout and leave stderr empty: show whichever says why
         why = proc.stderr.strip() or proc.stdout.strip() or "(it said nothing)"
@@ -150,13 +185,15 @@ def score(version: str, postings: list[Path] | None = None, backend: str | None 
     for b in backends:  # in order: one that fails (no key, out of quota) hands the job to the next
         b = split_until(b)[0]
         try:
-            data = _shortlist(b, built.pdf, postings, context)
+            data = _shortlist(b, built.pdf, postings, context, content)
             break
         except ScoreError as e:
             failed[b] = str(e)
     else:
         raise ScoreError("\n".join(f"{b}: {why}" for b, why in failed.items()))
     data["backend"], data["failed_backends"], data["skipped_backends"] = b, failed, skipped
+    # Why each was skipped, in the result itself: an MCP caller gets the JSON, never to_text's notices
+    data["skipped_why"] = {s: skip_reason(s) for s in skipped}
 
     rails = facts.load(content)
     for m in data.get("matches", []):
@@ -180,12 +217,7 @@ def to_text(data: dict, brief: bool = False) -> str:
     """brief: only the score, the gaps, and the requirements not fully met (what's left to fix)."""
     by = f" with {data['backend']}" if data.get("backend") else ""
     out = [f"Scored {data['pdf']} ({data['pages']} page(s)){by}"]
-    plain = [b for b in data.get("skipped_backends", []) if not split_until(b)[1]]
-    ended = [b for b in data.get("skipped_backends", []) if split_until(b)[1]]
-    if plain:
-        out.append(f"⚠️  skipped {', '.join(plain)}: the paid claude backend is never used for scoring")
-    out += [f"⚠️  skipped {b}: its credit window ended (or its date isn't one: YYYY-MM-DD), so the claude "
-            "backend isn't used" for b in ended]
+    out += [f"⚠️  skipped {b}: {skip_reason(b)}" for b in data.get("skipped_backends", [])]
     out += [f"⚠️  {b} failed, so it fell back: {_why(why)}" for b, why in data.get("failed_backends", {}).items()]
     out += [f"⚠️  resume flag: {f}" for f in data.get("flags", [])]
     for m in data.get("matches", []):

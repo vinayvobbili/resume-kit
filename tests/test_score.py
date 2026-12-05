@@ -65,6 +65,26 @@ def test_claude_in_a_shared_backend_list_is_skipped_with_a_notice(fake_shortlist
     assert data["backend"] == "agy" and data["skipped_backends"] == ["claude"]
     assert fake_shortlist.exists() and "claude" not in json.loads(fake_shortlist.read_text())
     assert "⚠️  skipped claude: the paid claude backend is never used for scoring" in score.to_text(data)
+    # The JSON an MCP caller gets says why too, not only the text notice (a bare `claude` fell to local unexplained)
+    assert "until YYYY-MM-DD" in data["skipped_why"]["claude"]
+
+
+def test_a_claude_run_gets_the_api_key_from_the_keychain_item_jobwatch_names(tmp_path, monkeypatch):
+    (tmp_path / "jobwatch.yaml").write_text("scoring:\n  keychain: acme-key\n")
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("ANTHROPIC_AUTH_TOKEN", raising=False)
+    monkeypatch.setattr(score.sys, "platform", "darwin")
+    asked = []
+
+    def fake_run(cmd, **kw):
+        asked.append(cmd)
+        return score.subprocess.CompletedProcess(cmd, 0, "sk-made-up\n", "")
+
+    monkeypatch.setattr(score.subprocess, "run", fake_run)
+    assert score._claude_env(tmp_path)["ANTHROPIC_API_KEY"] == "sk-made-up"
+    assert asked[0][:4] == ["security", "find-generic-password", "-s", "acme-key"]
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "set")
+    assert score._claude_env(tmp_path) is None  # one already set is left alone
 
 
 def test_context_facts_reach_shortlist(fake_shortlist, tmp_path, monkeypatch):
