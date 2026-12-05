@@ -23,6 +23,12 @@ resume-kit-mcp = "resume_kit.mcp_server:main"
 [tool.hatch.build.targets.wheel]
 packages = ["resume_kit"]
 
+# An installed copy has no checkout beside it: render.js's package files and the example content travel inside.
+[tool.hatch.build.targets.wheel.force-include]
+"package.json" = "resume_kit/node/package.json"
+"package-lock.json" = "resume_kit/node/package-lock.json"
+"examples/content" = "resume_kit/examples/content"
+
 [tool.hatch.build.targets.sdist]
 exclude = ["docs/**/*.gif", "docs/**/*.mp4"]  # the README's demo; GitHub serves them
 

@@ -28,7 +28,8 @@ import yaml
 
 REPO = Path(__file__).resolve().parent.parent
 USER_CONTENT = Path.home() / ".config" / "resume-kit" / "content"
-EXAMPLE_CONTENT = REPO / "examples" / "content"
+_PACKAGED_EXAMPLES = Path(__file__).resolve().parent / "examples" / "content"  # where the wheel puts them
+EXAMPLE_CONTENT = _PACKAGED_EXAMPLES if _PACKAGED_EXAMPLES.is_dir() else REPO / "examples" / "content"
 
 LIST_KEYS = ("skills", "open_source", "certs")
 # waive is inherited with hide_contact: a child of a version that hides its links leaves them off too

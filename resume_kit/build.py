@@ -15,8 +15,12 @@ from . import facts, folders
 from .content import REPO, content_dir, resolve
 
 RENDER_JS = Path(__file__).with_name("render.js")
+CACHE = Path(os.environ.get("RESUME_KIT_CACHE", Path.home() / ".cache" / "resume-kit"))
 # Page images are for looking at a build, not keeping, so they stay out of the output folder.
-PREVIEWS = Path(os.environ.get("RESUME_KIT_CACHE", Path.home() / ".cache" / "resume-kit")) / "previews"
+PREVIEWS = CACHE / "previews"
+# An installed copy (no checkout) carries render.js's package files in the wheel and installs them into the cache.
+PACKAGED_NODE = Path(__file__).with_name("node")
+NODE_FILES = ("package.json", "package-lock.json")
 
 
 MARGIN_PT = 36  # render.js margins: 720 twips on every side
@@ -88,19 +92,46 @@ def _need(tool: str, hint: str) -> str:
     return path
 
 
-def ensure_node_deps() -> None:
-    if not (REPO / "node_modules" / "docx").is_dir():
-        npm = _need("npm", "install Node.js")
-        subprocess.run([npm, "install", "--silent"], cwd=REPO, check=True)
+def ensure_node_deps() -> Path:
+    """Install render.js's Node packages if they are missing, and return the node_modules folder that holds them.
+
+    A checkout installs beside its own package.json. An installed copy installs exactly what the packaged lock
+    file lists into resume-kit's cache, with install scripts off, and again when an upgrade changes the lock.
+    npm's output is captured: the MCP server's stdout carries the protocol.
+    """
+    checkout = (REPO / "package-lock.json").is_file()
+    home = REPO if checkout else CACHE / "node"
+    modules = home / "node_modules"
+    if (modules / "docx").is_dir() and (checkout or _same_lock(home)):
+        return modules
+    npm = _need("npm", "install Node.js")
+    if checkout:
+        command = [npm, "install"]
+    else:
+        home.mkdir(parents=True, exist_ok=True)
+        for name in NODE_FILES:
+            shutil.copyfile(PACKAGED_NODE / name, home / name)
+        command = [npm, "ci", "--ignore-scripts"]
+    try:
+        subprocess.run([*command, "--no-audit", "--no-fund"], cwd=home, check=True, capture_output=True, text=True)
+    except subprocess.CalledProcessError as e:
+        raise BuildError(f"npm could not install render.js's packages in {home}:\n{e.stderr}") from None
+    return modules
+
+
+def _same_lock(home: Path) -> bool:
+    lock = home / "package-lock.json"
+    return lock.is_file() and lock.read_bytes() == (PACKAGED_NODE / "package-lock.json").read_bytes()
 
 
 def render_docx(doc, out: Path) -> None:
-    ensure_node_deps()
+    modules = ensure_node_deps()
     node = _need("node", "install Node.js")
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
         json.dump(doc.to_render_json(), f, ensure_ascii=False)
     try:
-        subprocess.run([node, str(RENDER_JS), f.name, str(out)], check=True, capture_output=True, text=True)
+        subprocess.run([node, str(RENDER_JS), f.name, str(out)], check=True, capture_output=True, text=True,
+                       env={**os.environ, "NODE_PATH": str(modules)})
     except subprocess.CalledProcessError as e:
         raise BuildError(f"render.js failed:\n{e.stderr}") from None
     finally:
