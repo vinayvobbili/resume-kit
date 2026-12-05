@@ -148,7 +148,13 @@ def cmd_organize(args) -> int:
         raise ContentError(f"no library: set `library:` in {content / folders.CONFIG}")
     if not lib.root.is_dir():
         raise ContentError(f"{lib.root} is not a folder")
-    plan = organize.build_plan(lib, min_age=args.min_age, skip=args.skip)
+    try:
+        dates = json.loads(args.dates.expanduser().read_text()) if args.dates else {}
+        if not all(isinstance(d, str) and folders.DAY.fullmatch(d) for d in dates.values()):
+            raise ValueError("every value must be a YYYY-MM-DD day")
+    except (OSError, AttributeError, ValueError) as e:
+        raise ContentError(f"--dates {args.dates}: {e}") from None
+    plan = organize.build_plan(lib, min_age=args.min_age, skip=args.skip, dates=dates)
     print(organize.render(plan, applied=args.apply))
     if not args.apply:
         return 0
@@ -358,9 +364,11 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--preview", action="store_true", help="also write page JPEGs")
     s.set_defaults(fn=cmd_cover)
 
-    s = sub.add_parser("organize", help="file what sits loose in the library into company folders (dry run unless "
-                       "--apply); moves only, nothing deleted or overwritten")
+    s = sub.add_parser("organize", help="file what sits loose in the library into <company>/<day> folders (dry run "
+                       "unless --apply); moves only, nothing deleted or overwritten")
     s.add_argument("--apply", action="store_true", help="move the files; without it, only print the plan")
+    s.add_argument("--dates", type=Path, metavar="FILE",
+                   help='JSON {sha256 of a file: "YYYY-MM-DD"}: the day exactly that file was sent, from your records')
     s.add_argument("--undo", type=Path, metavar="LOG", help="put back every file an undo log moved")
     s.add_argument("--min-age", type=float, default=organize.MIN_AGE, metavar="MINUTES",
                    help="leave files changed more recently (default %(default)s)")

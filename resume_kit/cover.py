@@ -12,6 +12,7 @@ production", "rather than on X") passes, and the build prints it.
 from __future__ import annotations
 
 import re
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -107,7 +108,8 @@ def check(text: str, rules: tuple[facts.Rule, ...]) -> tuple[list[str], list[str
 def cover(path: str | Path, out_dir: Path | None = None, name: str | None = None, to: str | None = None,
           version: str | None = None, content: Path | None = None) -> BuildResult:
     """Render the letter at `path` to out_dir/<name>.docx and .pdf (name defaults to the letter's file name;
-    out_dir to folders.default_out, and in the library's root to the company's folder there).
+    out_dir to folders.default_out; in the library, to the company's day folder holding its resume, else today's,
+    where a letter it replaces is kept in _prev/).
     `version`: take the contact line from that resume version (one that hides or swaps a link), not the profile.
     Sentences that pass the guardrails only because they disclaim a forbidden term come back in `result.notes`."""
     content = content or content_dir()
@@ -120,10 +122,16 @@ def cover(path: str | Path, out_dir: Path | None = None, name: str | None = None
         raise BuildError(f"{path} fails fact checks:\n  " + "\n  ".join(problems))
     out_dir = Path(out_dir) if out_dir else folders.default_out(content)
     lib = folders.load(content)
-    if lib and lib.is_root(out_dir):
-        company = lib.folder(f"{name or letter.stem}.pdf") or lib.folder(f"{letter.stem}.pdf")
-        out_dir = lib.root / (company or "")
-    result = typeset(letter, letter.stem, out_dir / f"{name or letter.stem}.docx", PAGES)
+    stem = name or letter.stem
+    slot = lib.slot(out_dir) if lib else None
+    if slot is not None:
+        company = slot or lib.folder(f"{stem}.pdf", version) or lib.folder(f"{letter.stem}.pdf") or folders.GENERIC
+        out_dir = lib.root / company / lib.cover_day(company, stem, version)
+        for ext in (".docx", ".pdf"):  # the letter this one replaces
+            if (old := out_dir / f"{stem}{ext}").exists():
+                (out_dir / folders.PREV).mkdir(exist_ok=True)
+                shutil.copy2(old, out_dir / folders.PREV / f"{stem}.prev{ext}")
+    result = typeset(letter, letter.stem, out_dir / f"{stem}.docx", PAGES)
     result.fill = 1.0  # a letter is never padded to fill its page, so its last page isn't "mostly blank"
     result.notes = notes
     return result

@@ -1,4 +1,5 @@
-"""The resume library: one folder per company under one root, where every build is filed.
+"""The resume library: under one root, a folder per company and in it a folder per day, where every build is filed:
+<library>/<Company>/<YYYY-MM-DD>/<files>, so what was sent on one day stays apart from a later rebuild.
 
 The content directory turns it on with resume-kit.yaml:
 
@@ -8,9 +9,10 @@ The content directory turns it on with resume-kit.yaml:
     files:                  # optional: file name pattern -> folder, for files whose name says nothing
       "banner.*": _generic
 
-A build into the library root lands in <library>/<Company>/. A build into any other folder (a tool's temp folder,
-say) is also filed there, unless copies are off (--no-copy). Inside the library the build a new one replaces is
-kept in <Company>/_prev/. A resume written for no company goes to _generic.
+A build into the library (its root, a company folder or a day in one) lands in the company's folder for today. A
+build into any other folder (a tool's temp folder, say) is also filed there, unless copies are off (--no-copy). The
+build a new one replaces the same day is kept in that day's _prev/. A cover letter goes beside the resume it goes
+with, when that was built in the last week. A resume written for no company goes to _generic, by day too.
 
 The company is, in order: the version's own `company:`; _generic for a version titled "Generic ...: ..." and the
 like; a folder already in the library whose name starts the file name's words (so its spelling is reused); the
@@ -24,6 +26,7 @@ import fnmatch
 import os
 import re
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 
 import yaml
@@ -39,6 +42,12 @@ GENERIC_WORDS = frozenset({
     "staff", "principal", "lead", "manager", "director", "platform", "software", "data", "forward", "deployed", "fde",
     "soc", "soar", "ir", "general", "generic", "base"})
 _KIND = frozenset({"resume", "cover", "letter", "coverletter"})
+DAY = re.compile(r"\d{4}-\d\d-\d\d")  # a day folder's name
+COVER_DAYS = 7  # a cover letter joins a resume built at most this many days before it
+
+
+def today() -> str:
+    return date.today().isoformat()
 
 
 def _norm(text: str) -> str:
@@ -50,9 +59,9 @@ def _words(text: str) -> list[str]:
 
 
 def base_stem(filename: str) -> str:
-    """A file's name without its extension and without the .prev, .spill or dated ending of an older copy."""
+    """A file's name without its extension and without the .prev, .spill, .applied or dated ending of a copy."""
     stem = Path(filename).stem
-    return re.sub(r"(\.(prev|spill)|\.(sent-)?\d{4}-\d\d-\d\d(-\d+)?)+$", "", stem)
+    return re.sub(r"(\.(prev|spill|applied)|\.(sent-)?\d{4}-\d\d-\d\d(-\d+)?)+$", "", stem)
 
 
 def _title_company(title: str) -> list[str]:
@@ -66,6 +75,10 @@ def _generic_title(title: str) -> bool:
     return bool(words) and (words in (["general"], ["base"], ["base", "resume"]) or words[-1] == "generic")
 
 
+def is_cover(filename: str) -> bool:
+    return any(w.lower() in ("cover", "coverletter") for w in _words(base_stem(filename)))
+
+
 @dataclass
 class Library:
     root: Path
@@ -77,11 +90,44 @@ class Library:
 
     # -- where things are
 
-    def is_root(self, folder: Path) -> bool:
-        return Path(folder).expanduser().resolve() == self.root.resolve()
+    def slot(self, folder: Path) -> str | None:
+        """For a folder the library files into: "" for its root, the company for a company folder or a day in one.
+        None for any other folder."""
+        path, root = Path(folder).expanduser().resolve(), self.root.resolve()
+        if not path.is_relative_to(root):
+            return None
+        parts = path.relative_to(root).parts
+        if not parts:
+            return ""
+        company = parts[0]
+        if company != GENERIC and company[0] in "._":
+            return None
+        return company if len(parts) == 1 or (len(parts) == 2 and DAY.fullmatch(parts[1])) else None
 
     def contains(self, folder: Path) -> bool:
         return Path(folder).expanduser().resolve().is_relative_to(self.root.resolve())
+
+    def days(self, company: str) -> list[str]:
+        """The company's day folders, oldest first."""
+        folder = self.root / company
+        return sorted(p.name for p in folder.iterdir() if p.is_dir() and DAY.fullmatch(p.name)) \
+            if folder.is_dir() else []
+
+    def cover_day(self, company: str, name: str, version: str | None = None) -> str:
+        """The day folder a new cover letter belongs in: the latest recent one holding its resume, unless that one
+        already has an earlier letter of this name; else today's."""
+        now = today()
+        version = version or self._version_of(name)
+        output = self.versions().get(version, {}).get("output", "") if version else ""
+        words = [w.lower() for w in self._after_owner(name) or []]
+        for day in reversed(self.days(company)):
+            if (date.fromisoformat(now) - date.fromisoformat(day)).days > COVER_DAYS:
+                break
+            there = [p for p in (self.root / company / day).glob("*.pdf") if not is_cover(p.name)]
+            if any(p.stem == output or (words and [w.lower() for w in self._after_owner(p.stem) or []] == words)
+                   for p in there):
+                return day if day == now or not (self.root / company / day / f"{name}.pdf").exists() else now
+        return now
 
     def folders(self) -> list[str]:
         """Company folders already there."""
@@ -110,8 +156,24 @@ class Library:
                     data = yaml.safe_load((self.content / "variants" / f"{name}.yaml").read_text()) or {}
                 except (OSError, yaml.YAMLError):
                     continue
-                self._versions[name] = {k: str(data.get(k) or "") for k in ("title", "output", "company")}
+                self._versions[name] = {k: str(data.get(k) or "") for k in ("title", "output", "company", "applied")}
         return self._versions
+
+    def applied(self, stem: str) -> str:
+        """The first day a version that writes this file was applied with, "" when none was."""
+        days = [v["applied"][:10] for v in self.versions().values()
+                if v["output"].lower() == stem.lower() and DAY.fullmatch(v["applied"][:10])]
+        return min(days, default="")
+
+    def cover_target(self, name: str) -> str | None:
+        """The resume file stem a letter named `name` goes with, by the version it is named after or writes."""
+        version = self._version_of(name)
+        output = self.versions().get(version, {}).get("output", "") if version else ""
+        return output if output and output.lower() != name.lower() else None
+
+    def words(self, stem: str) -> list[str]:
+        """What a file name says besides your name and "Resume"/"Cover Letter", lowercased."""
+        return [w.lower() for w in self._after_owner(stem) or []]
 
     def _version_of(self, stem: str) -> str | None:
         """The version that writes this file: by its output name, else a letter named after the version."""

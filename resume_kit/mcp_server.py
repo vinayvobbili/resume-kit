@@ -54,8 +54,8 @@ def check_facts(version: str | None = None, reuse: bool = False) -> dict:
 @server.tool()
 def build_version(version: str, out_dir: str | None = None, with_preview: bool = False,
                   as_sent: bool = False, allow_spill: bool = False) -> dict:
-    """Render .docx and .pdf (default RESUME_KIT_OUT, else the library, else ~/Downloads; in a library each
-    company has its folder), check the page target, report overflow.
+    """Render .docx and .pdf (default RESUME_KIT_OUT, else the library, else ~/Downloads; a library files each
+    under <company>/<today>/), check the page target, report overflow.
     A build is a copy to send: a version already applied with must pass every guardrail, the ones added since it
     was sent too. as_sent: re-render it as it was sent instead (not to send again). A build past its page target
     does not replace the existing files: it comes back as <name>.spill.pdf (held_back true) and the files and

@@ -160,11 +160,13 @@ def _good(pdf: Path, target: int) -> bool:
         return False
 
 
-def _publish(result: BuildResult, final_docx: Path, allow_spill: bool, in_library: bool = False) -> None:
+def _publish(result: BuildResult, final_docx: Path, allow_spill: bool, in_library: bool = False,
+             sent: str = "") -> None:
     """Move a finished build from its temp folder to its real names. One that spills past its page target goes
     beside them as <name>.spill.* instead, unless allow_spill; the one it replaces is kept as <name>.prev.*
     (only a PDF within its target, so a bad build never pushes the last good one out), beside it, or in the
-    library in _prev/."""
+    library in _prev/. In the library's day folder of the day it was applied with (`sent`), the first file a
+    rebuild replaces is also kept as <name>.applied.*, which later rebuilds leave alone."""
     stem, folder = final_docx.stem, final_docx.parent
     earlier = folder / folders.PREV if in_library else folder
     spill = result.pages > result.target
@@ -177,9 +179,12 @@ def _publish(result: BuildResult, final_docx: Path, allow_spill: bool, in_librar
         old = folder / f"{stem}.pdf"
         if old.exists() and _good(old, result.target):
             earlier.mkdir(exist_ok=True)
+            as_applied = in_library and sent == folder.name and not (earlier / f"{stem}.applied.pdf").exists()
             for ext in (".pdf", ".docx"):
                 if (folder / f"{stem}{ext}").exists():
                     _put(folder / f"{stem}{ext}", earlier / f"{stem}.prev{ext}")
+                    if as_applied:
+                        _put(folder / f"{stem}{ext}", earlier / f"{stem}.applied{ext}")
             result.previous = earlier / f"{stem}.prev.pdf"
         if spill:
             result.notes.append(f"WARNING: --allow-spill: {stem} is {result.pages} pages, target {result.target}; "
@@ -188,8 +193,8 @@ def _publish(result: BuildResult, final_docx: Path, allow_spill: bool, in_librar
     result.pdf = _put(result.pdf, folder / f"{stem}{suffix}.pdf", move=True)
 
 
-def _file(result: BuildResult, folder: Path, allow_spill: bool) -> Path:
-    """Put a copy of a build made elsewhere into its library folder, under the same rules as a build there."""
+def _file(result: BuildResult, folder: Path, allow_spill: bool, sent: str) -> Path:
+    """Put a copy of a build made elsewhere into its library day folder, under the same rules as a build there."""
     stem = result.docx.stem.removesuffix(".spill")
     folder.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".resume-kit-", dir=folder) as tmp:
@@ -197,7 +202,7 @@ def _file(result: BuildResult, folder: Path, allow_spill: bool) -> Path:
                        held_back=False, previous=None)
         shutil.copy2(result.docx, copy.docx)
         shutil.copy2(result.pdf, copy.pdf)
-        _publish(copy, folder / f"{stem}.docx", allow_spill, in_library=True)
+        _publish(copy, folder / f"{stem}.docx", allow_spill, in_library=True, sent=sent)
     return copy.pdf
 
 
@@ -210,12 +215,14 @@ def build(version: str, out_dir: Path | None = None, enforce_facts: bool = True,
 
     Nothing already in out_dir (or a copy_to folder) is replaced until the new build has rendered, passed the
     fact checks and hit its page target. One that spills past it is written as <name>.spill.pdf beside them and
-    comes back with held_back set, unless allow_spill. The build it replaces is kept as <name>.prev.pdf.
+    comes back with held_back set, unless allow_spill. The build it replaces is kept as <name>.prev.pdf (in the
+    library, in the day's _prev/).
     copy=False leaves the copy_to folders alone (a trial build into a scratch folder: another tool reading a
     copy, such as a fit scorer keyed to the file's bytes, never sees it).
 
-    Without out_dir it goes to folders.default_out. With a library (folders.py), a build into its root lands in
-    the company's folder there, and one into a folder outside it is filed there too, unless copy is False.
+    Without out_dir it goes to folders.default_out. With a library (folders.py), a build into its root, a company
+    folder or a day in one lands in the company's folder for today, and one into a folder outside it is filed there
+    too, unless copy is False.
 
     A project with a line of its own is taken out of the "Also:" line first (facts.trim_also), with a note,
     unless as_sent."""
@@ -233,17 +240,19 @@ def build(version: str, out_dir: Path | None = None, enforce_facts: bool = True,
     out_dir = Path(out_dir) if out_dir else folders.default_out(content)
     lib = folders.load(content)
     company = (lib.folder(f"{spec.output}.pdf", version) or folders.GENERIC) if lib else ""
-    if lib and lib.is_root(out_dir):
-        out_dir = lib.root / company
+    slot = lib.slot(out_dir) if lib else None
+    if slot is not None:
+        out_dir = lib.root / (slot or company) / folders.today()
     inside = bool(lib) and lib.contains(out_dir)
+    sent = str(spec.meta.get("applied") or "")[:10]
     final = out_dir / f"{spec.output}.docx"
     final.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".resume-kit-", dir=final.parent) as tmp:  # same filesystem: the move is atomic
         result = typeset(spec, version, Path(tmp) / final.name, spec.pages)
-        _publish(result, final, allow_spill, in_library=inside)
+        _publish(result, final, allow_spill, in_library=inside, sent=sent)
     result.notes += trimmed
     if copy and lib and not inside:
-        result.filed = _file(result, lib.root / company, allow_spill)
+        result.filed = _file(result, lib.root / company / folders.today(), allow_spill, sent)
     if copy and not result.held_back:
         for target in spec.meta.get("copy_to", []):
             dest = Path(target).expanduser()

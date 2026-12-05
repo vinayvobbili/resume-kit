@@ -99,7 +99,7 @@ A build that fails never replaces what a good build left. Each build renders in 
 
 ## The library: one folder per company
 
-To keep every resume you build in one place, add `resume-kit.yaml` to your content folder:
+To keep every resume you build in one place, as `<library>/<Company>/<YYYY-MM-DD>/<files>`, add `resume-kit.yaml` to your content folder:
 
 ```yaml
 library: ~/Documents/resumes
@@ -109,11 +109,12 @@ files:                     # optional: file name pattern -> folder, for names th
   "banner.*": _generic
 ```
 
-- A build into the library (no `--out`, with `RESUME_KIT_OUT` unset or pointing there) lands in `<library>/<Company>/`. The build it replaces is kept in `<Company>/_prev/`.
+- A build into the library (no `--out`, with `RESUME_KIT_OUT` unset or pointing there, or `--out` naming a company or day folder in it) lands in the company's folder for today. A build on a later day gets a new folder, so what you sent stays as it was. The build one replaces the same day is kept in that day's `_prev/`; on the day a version was applied with, the first file a rebuild replaces is also kept there as `<output>.applied.pdf`.
 - A build into any other folder, such as a job tracker's temp folder, writes there as asked and is filed in the library too. `--no-copy` turns that off, for a trial build.
+- A cover letter goes beside the resume it goes with, when that was built in the last week.
 - The company is the version's `company:`, else read from its file name and title, reusing a folder that is already there. A general version (titled "Generic ...: ...", "Base resume" and the like) goes to `_generic`.
 
-`resume organize` files what already sits loose there, moves `.prev` files into `_prev/`, and merges a folder that spells a company another way (`initech_labs` beside `InitechLabs`). It prints the plan; `--apply` carries it out. Files are only moved: nothing is deleted or overwritten, and of two files that want one name the older goes to `_prev/` with its date. Files changed in the last 10 minutes wait (`--min-age`), `--skip PATTERN` leaves some out, and `resume organize --undo LOG` puts a run back from the log it wrote.
+`resume organize` files what already sits loose there or straight in a company folder, moves `.prev` files into their day's `_prev/`, and merges a folder that spells a company another way (`initech_labs` beside `InitechLabs`). A file's day is the day a record says exactly that file was sent (`--dates FILE`, a JSON object from a file's SHA-256 to `YYYY-MM-DD`, for a tool that keeps what you submitted); else the day its version was applied with, if the file is no newer; else the day it was built. A `.docx` follows its `.pdf`, and a cover letter its resume. It prints the plan; `--apply` carries it out. Files are only moved: nothing is deleted or overwritten, and of two files that want one name the older goes to `_prev/` with its date. Files changed in the last 10 minutes wait (`--min-age`), `--skip PATTERN` leaves some out, and `resume organize --undo LOG` puts a run back from the log it wrote.
 
 ## CLI
 
@@ -128,7 +129,7 @@ resume draft acme-sre posting.md    # draft a tailored version from a posting
 resume add-term acme Kubernetes --said "..."  # confirm a keyword in your words and show it on acme's skills
 resume check                        # guardrails on every version
 resume build acme --preview         # -> ~/Downloads/<output>.{docx,pdf}, or the library; page JPEGs go to ~/.cache/resume-kit/previews
-resume organize                     # what would move into the library's company folders; --apply moves it
+resume organize                     # what would move into the library's company/day folders; --apply moves it
 resume build --all --out /tmp/x     # RESUME_KIT_OUT also sets the default directory
 resume build acme --allow-spill     # replace the files with a build past its page target (default: <output>.spill.pdf beside them)
 resume cover acme-detection-engineer --name Alex_Rivera_Cover_Acme --to "Acme Detection Team"
@@ -143,7 +144,7 @@ resume ats jobs.ashbyhq.com --js    # quirks of the ATS behind a URL, with JS he
 
 ## Cover letters
 
-`resume cover LETTER [--name OUT] [--to "Hiring Team"] [--version V] [--out DIR] [--preview]` renders a cover letter written as markdown to `.docx` and `.pdf` with the same letterhead (your name and contact line from `profile.yaml`), fonts and margins as `resume build`, so a letter and a resume sent together look like one set. Files go where `build` writes (`--out`, else `RESUME_KIT_OUT`, else the library, else `~/Downloads`; in the library's root, to the company's folder), named `--name` or the letter's file name. `LETTER` is a path, or a name in the content directory's `letters/` (see `examples/content/letters/`).
+`resume cover LETTER [--name OUT] [--to "Hiring Team"] [--version V] [--out DIR] [--preview]` renders a cover letter written as markdown to `.docx` and `.pdf` with the same letterhead (your name and contact line from `profile.yaml`), fonts and margins as `resume build`, so a letter and a resume sent together look like one set. Files go where `build` writes (`--out`, else `RESUME_KIT_OUT`, else the library, else `~/Downloads`; in the library, to the company's day folder with its resume, else today's), named `--name` or the letter's file name. `LETTER` is a path, or a name in the content directory's `letters/` (see `examples/content/letters/`).
 
 A letter is plain paragraphs separated by blank lines:
 
