@@ -61,13 +61,20 @@ def test_checkout_installs_beside_its_own_package_files(copy):
     assert not home.exists()
 
 
-def test_a_failed_install_says_why(copy, monkeypatch):
+def test_a_failed_install_says_why_and_runs_again(copy, monkeypatch):
+    *_, calls = copy
+    works = build.subprocess.run
+
     def run(command, **kw):
+        works(command, **kw)  # leaves node_modules half there, as a stopped npm does
         raise subprocess.CalledProcessError(1, command, stderr="registry unreachable")
 
     monkeypatch.setattr(build.subprocess, "run", run)
     with pytest.raises(build.BuildError, match="registry unreachable"):
         build.ensure_node_deps()
+    monkeypatch.setattr(build.subprocess, "run", works)
+    build.ensure_node_deps()
+    assert len(calls) == 2
 
 
 def test_the_wheel_carries_what_an_installed_copy_needs():

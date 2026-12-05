@@ -21,6 +21,7 @@ PREVIEWS = CACHE / "previews"
 # An installed copy (no checkout) carries render.js's package files in the wheel and installs them into the cache.
 PACKAGED_NODE = Path(__file__).with_name("node")
 NODE_FILES = ("package.json", "package-lock.json")
+INSTALLED_LOCK = "installed-lock.json"  # a copy of the lock, written only once npm has succeeded
 
 
 MARGIN_PT = 36  # render.js margins: 720 twips on every side
@@ -109,6 +110,7 @@ def ensure_node_deps() -> Path:
         command = [npm, "install"]
     else:
         home.mkdir(parents=True, exist_ok=True)
+        (home / INSTALLED_LOCK).unlink(missing_ok=True)
         for name in NODE_FILES:
             shutil.copyfile(PACKAGED_NODE / name, home / name)
         command = [npm, "ci", "--ignore-scripts"]
@@ -116,12 +118,15 @@ def ensure_node_deps() -> Path:
         subprocess.run([*command, "--no-audit", "--no-fund"], cwd=home, check=True, capture_output=True, text=True)
     except subprocess.CalledProcessError as e:
         raise BuildError(f"npm could not install render.js's packages in {home}:\n{e.stderr}") from None
+    if not checkout:
+        shutil.copyfile(home / "package-lock.json", home / INSTALLED_LOCK)
     return modules
 
 
 def _same_lock(home: Path) -> bool:
-    lock = home / "package-lock.json"
-    return lock.is_file() and lock.read_bytes() == (PACKAGED_NODE / "package-lock.json").read_bytes()
+    """Whether the last install that finished used the packaged lock file; a killed or failed one runs again."""
+    done = home / INSTALLED_LOCK
+    return done.is_file() and done.read_bytes() == (PACKAGED_NODE / "package-lock.json").read_bytes()
 
 
 def render_docx(doc, out: Path) -> None:
