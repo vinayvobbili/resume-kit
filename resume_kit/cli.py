@@ -12,9 +12,11 @@ from pathlib import Path
 
 import yaml
 
-from . import apply, cover, draft, facts, pagefit, score, terms, trace, wording
-from .build import DEFAULT_OUT, BuildError, build, preview
+from . import apply, cover, draft, facts, folders, organize, pagefit, score, terms, trace, wording
+from .build import BuildError, build, preview
 from .content import ContentError, content_dir, library, list_versions, mark_applied, picked, raw_version, resolve
+
+OUT_HELP = "output directory (default: $RESUME_KIT_OUT, else the library in resume-kit.yaml, else ~/Downloads)"
 
 
 def cmd_list(args) -> int:
@@ -110,7 +112,7 @@ def cmd_build(args) -> int:
     bad = 0
     for name in names:
         try:
-            result = build(name, Path(args.out), as_sent=args.as_sent, allow_spill=args.allow_spill,
+            result = build(name, args.out, as_sent=args.as_sent, allow_spill=args.allow_spill,
                            copy=not args.no_copy)
         except BuildError as e:  # one version that can't be sent again doesn't stop the rest of --all
             print(f"error: {e}", file=sys.stderr)
@@ -127,12 +129,35 @@ def cmd_build(args) -> int:
 
 
 def cmd_cover(args) -> int:
-    result = cover.cover(args.letter, Path(args.out), args.name, args.to, args.version)
+    result = cover.cover(args.letter, args.out, args.name, args.to, args.version)
     print(result.summary())
     if args.preview:
         for img in preview(result.pdf):
             print(f"  preview: {img}")
     return 0 if result.ok else 1
+
+
+def cmd_organize(args) -> int:
+    if args.undo:
+        restored, problems = organize.undo(args.undo.expanduser())
+        print("\n".join([f"restored {restored} files from {args.undo}", *(f"  {p}" for p in problems)]))
+        return 1 if problems else 0
+    content = content_dir()
+    lib = folders.load(content)
+    if not lib:
+        raise ContentError(f"no library: set `library:` in {content / folders.CONFIG}")
+    if not lib.root.is_dir():
+        raise ContentError(f"{lib.root} is not a folder")
+    plan = organize.build_plan(lib, min_age=args.min_age, skip=args.skip)
+    print(organize.render(plan, applied=args.apply))
+    if not args.apply:
+        return 0
+    log, moved, problems = organize.apply(plan)
+    if log:
+        print(f"moved {moved} files; undo log: {log}\nto put them back: resume organize --undo {log}")
+    for p in problems:
+        print(f"  not moved: {p}")
+    return 1 if problems else 0
 
 
 def cmd_draft(args) -> int:
@@ -308,7 +333,7 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("build", help="render .docx + .pdf and check the page target")
     s.add_argument("versions", nargs="*")
     s.add_argument("--all", action="store_true")
-    s.add_argument("--out", default=str(DEFAULT_OUT), help=f"output directory (default {DEFAULT_OUT})")
+    s.add_argument("--out", type=Path, help=OUT_HELP)
     s.add_argument("--preview", action="store_true", help="also write page JPEGs")
     s.add_argument("--as-sent", action="store_true",
                    help="re-render a version already applied with as it was sent, without guardrails added since "
@@ -318,8 +343,8 @@ def main(argv: list[str] | None = None) -> int:
                         "written as <name>.spill.pdf beside them, which stay untouched, and the build fails). "
                         "The build it replaces is kept as <name>.prev.pdf either way")
     s.add_argument("--no-copy", action="store_true",
-                   help="leave each version's copy_to folders alone: a trial build (say, --all --out into a "
-                        "scratch folder to count spills) never replaces the copy another tool reads")
+                   help="leave each version's copy_to folders and the library alone: a trial build (say, --all "
+                        "--out into a scratch folder to count spills) never replaces a copy you or a tool reads")
     s.set_defaults(fn=cmd_build)
 
     s = sub.add_parser("cover", help="render a markdown cover letter to .docx + .pdf with the resume's letterhead; "
@@ -329,9 +354,19 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--to", help="greeting: 'Dear <to>,' replaces the letter's own (default 'Dear Hiring Team,' "
                    "when the letter has none)")
     s.add_argument("--version", help="take the contact line from this resume version (it may hide or swap a link)")
-    s.add_argument("--out", default=str(DEFAULT_OUT), help=f"output directory (default {DEFAULT_OUT})")
+    s.add_argument("--out", type=Path, help=OUT_HELP)
     s.add_argument("--preview", action="store_true", help="also write page JPEGs")
     s.set_defaults(fn=cmd_cover)
+
+    s = sub.add_parser("organize", help="file what sits loose in the library into company folders (dry run unless "
+                       "--apply); moves only, nothing deleted or overwritten")
+    s.add_argument("--apply", action="store_true", help="move the files; without it, only print the plan")
+    s.add_argument("--undo", type=Path, metavar="LOG", help="put back every file an undo log moved")
+    s.add_argument("--min-age", type=float, default=organize.MIN_AGE, metavar="MINUTES",
+                   help="leave files changed more recently (default %(default)s)")
+    s.add_argument("--skip", action="append", default=[], metavar="PATTERN",
+                   help="leave files whose name matches (repeatable)")
+    s.set_defaults(fn=cmd_organize)
 
     s = sub.add_parser("draft", help="draft a tailored version from a job posting (facts ordered by relevance)")
     s.add_argument("name", help="new version name, e.g. acme-sre")

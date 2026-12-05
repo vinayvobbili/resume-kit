@@ -6,26 +6,7 @@ from test_content import write_variant
 
 from resume_kit import build as build_mod
 from resume_kit import cli
-from resume_kit.build import BuildResult, build
-
-OVERFLOW = "Certifications\n  AWS Certified Security\n\nOpen source\n  iam-diff\n"
-
-
-@pytest.fixture
-def renders(monkeypatch):
-    """Stand in for the renderer: each build writes a PDF whose bytes say how many pages it has."""
-    pages = {"now": 1}
-
-    def typeset(doc, name, docx, target):
-        n = pages["now"]
-        docx.write_bytes(f"docx {n}".encode())
-        pdf = docx.with_suffix(".pdf")
-        pdf.write_bytes(f"pdf {n}".encode())
-        return BuildResult(name, docx, pdf, n, target, OVERFLOW if n > target else "", 0.95)
-
-    monkeypatch.setattr(build_mod, "typeset", typeset)
-    monkeypatch.setattr(build_mod, "page_count", lambda pdf: int(pdf.read_bytes().split()[1]))
-    return pages
+from resume_kit.build import build
 
 
 @pytest.fixture

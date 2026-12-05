@@ -9,7 +9,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from . import apply, cover, draft, facts, score, terms, wording
-from .build import DEFAULT_OUT, build, preview
+from .build import build, preview
 from .content import ContentError, content_dir, raw_version, resolve
 from .content import list_versions as _list_versions
 
@@ -54,18 +54,21 @@ def check_facts(version: str | None = None, reuse: bool = False) -> dict:
 @server.tool()
 def build_version(version: str, out_dir: str | None = None, with_preview: bool = False,
                   as_sent: bool = False, allow_spill: bool = False) -> dict:
-    """Render .docx and .pdf (default ~/Downloads or RESUME_KIT_OUT), check the page target, report overflow.
+    """Render .docx and .pdf (default RESUME_KIT_OUT, else the library, else ~/Downloads; in a library each
+    company has its folder), check the page target, report overflow.
     A build is a copy to send: a version already applied with must pass every guardrail, the ones added since it
     was sent too. as_sent: re-render it as it was sent instead (not to send again). A build past its page target
     does not replace the existing files: it comes back as <name>.spill.pdf (held_back true) and the files and
     copy_to copies stay as they were; allow_spill replaces them anyway. The build replaced is kept as <name>.prev.pdf."""
-    r = build(version, Path(out_dir) if out_dir else DEFAULT_OUT, as_sent=as_sent, allow_spill=allow_spill)
+    r = build(version, Path(out_dir) if out_dir else None, as_sent=as_sent, allow_spill=allow_spill)
     result = {"version": version, "pages": r.pages, "target_pages": r.target, "ok": r.ok,
               "last_page_fill": round(r.fill, 2), "docx": str(r.docx), "pdf": str(r.pdf)}
     if r.held_back:
         result.update(held_back=True, lines_over=r.lines_over)
     if r.previous:
         result["previous_pdf"] = str(r.previous)
+    if r.filed:
+        result["library_pdf"] = str(r.filed)
     if r.overflow:
         result["overflow_text"] = r.overflow
     if r.long_name:
@@ -84,7 +87,7 @@ def build_cover_letter(letter: str, name: str | None = None, to: str | None = No
     passes and comes back in `disclaimers`, to show the user. name: output file name without extension (default the letter's);
     to: the greeting's addressee (default "Hiring Team" when the letter has no greeting); version: take the
     contact line from that resume version."""
-    r = cover.cover(letter, Path(out_dir) if out_dir else DEFAULT_OUT, name, to, version)
+    r = cover.cover(letter, Path(out_dir) if out_dir else None, name, to, version)
     result = {"letter": letter, "pages": r.pages, "target_pages": r.target, "ok": r.ok, "docx": str(r.docx),
               "pdf": str(r.pdf)}
     if r.notes:

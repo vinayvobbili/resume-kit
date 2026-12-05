@@ -43,7 +43,7 @@ def fake_shortlist(tmp_path, monkeypatch):
     monkeypatch.setattr(score, "CACHE", tmp_path / "cache")
     pdf = tmp_path / "resume.pdf"
 
-    def fake_build(version, out_dir, content=None):
+    def fake_build(version, out_dir, content=None, copy=True):
         return BuildResult(version, pdf.with_suffix(".docx"), pdf, 1, 1, "")
 
     monkeypatch.setattr(score, "build", fake_build)

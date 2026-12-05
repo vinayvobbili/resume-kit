@@ -37,7 +37,9 @@ SCALAR_KEYS = ("headline", "summary", "certs_inline", "pages", "undated_educatio
 # this version's own; not inherited. copy_to: folders a build also copies the PDF into (another tool reads it there)
 # add_terms: confirmed keywords appended to this version's skills lines (terms.py)
 # wording: where the headline and summary came from (wording.py)
-OWN_KEYS = ("title", "output", "posting", "applied", "notes", "copy_to", "education_lines", "add_terms", "wording")
+# company: the library folder its builds go in, when its title and file name don't say (folders.py)
+OWN_KEYS = ("title", "output", "posting", "applied", "notes", "copy_to", "education_lines", "add_terms", "wording",
+            "company")
 
 
 class ContentError(ValueError):

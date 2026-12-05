@@ -145,7 +145,7 @@ def score(version: str, postings: list[Path] | None = None, backend: str | None 
                          f"the order to try (agy,local); the paid claude backend is never used, except as "
                          f"claude:<model> until YYYY-MM-DD while that day hasn't come. Got {backend!r}")
     CACHE.mkdir(parents=True, exist_ok=True)
-    built = build(version, CACHE / "builds", content=content)
+    built = build(version, CACHE / "builds", content=content, copy=False)  # for scoring only: filed nowhere
     failed: dict[str, str] = {}
     for b in backends:  # in order: one that fails (no key, out of quota) hands the job to the next
         b = split_until(b)[0]

@@ -47,6 +47,7 @@ hide_contact: [github.com]                                                # leav
 replace_contact: {alex.rivera@example.com: arivera@northwind.example}     # show another entry in one's place
 waive: [github-link]                                                      # required guardrails this version skips (never a forbidden one)
 copy_to: [~/.local/share/jobwatch/resume]                                 # folders a build also copies the PDF into (this version only)
+company: Acme                                                             # its folder in the library, when the title and file name don't say
 ```
 
 ## Drafting from a posting
@@ -96,6 +97,24 @@ The build fails unless the PDF hits its target (`pages:` in `profile.yaml`, or i
 
 A build that fails never replaces what a good build left. Each build renders in a hidden temp folder inside the output folder, and only a build that passes (fact checks, then the page target) is moved over `<output>.pdf` and `<output>.docx` and copied to the `copy_to` folders. One that spills past its target is written beside them as `<output>.spill.pdf` and `<output>.spill.docx` instead: the build exits non-zero and prints the page count and how many lines are over, and the real files and the `copy_to` copies stay as they were. `resume build NAME --allow-spill` (the MCP tool's `allow_spill`) replaces the real files with the spilled build anyway, and says so loudly. The build a good one replaces is kept as `<output>.prev.pdf` and `<output>.prev.docx`, one generation, so one bad rebuild can be undone by copying the `.prev` file back. A spilled build never replaces `.prev`, so it always holds the last build that hit its target; the next good build clears the `.spill` files. `copy_to` folders get no `.prev`. Cover letters are not covered by this: `resume cover` still writes straight to its output.
 
+## The library: one folder per company
+
+To keep every resume you build in one place, add `resume-kit.yaml` to your content folder:
+
+```yaml
+library: ~/Documents/resumes
+companies:                 # optional: leading words of a file name (or a folder) -> the folder to use
+  initech labs: Initech
+files:                     # optional: file name pattern -> folder, for names that say nothing
+  "banner.*": _generic
+```
+
+- A build into the library (no `--out`, with `RESUME_KIT_OUT` unset or pointing there) lands in `<library>/<Company>/`. The build it replaces is kept in `<Company>/_prev/`.
+- A build into any other folder, such as a job tracker's temp folder, writes there as asked and is filed in the library too. `--no-copy` turns that off, for a trial build.
+- The company is the version's `company:`, else read from its file name and title, reusing a folder that is already there. A general version (titled "Generic ...: ...", "Base resume" and the like) goes to `_generic`.
+
+`resume organize` files what already sits loose there, moves `.prev` files into `_prev/`, and merges a folder that spells a company another way (`initech_labs` beside `InitechLabs`). It prints the plan; `--apply` carries it out. Files are only moved: nothing is deleted or overwritten, and of two files that want one name the older goes to `_prev/` with its date. Files changed in the last 10 minutes wait (`--min-age`), `--skip PATTERN` leaves some out, and `resume organize --undo LOG` puts a run back from the log it wrote.
+
 ## CLI
 
 ```sh
@@ -108,7 +127,8 @@ resume trace --text letter.md       # the same for a cover letter or message (gr
 resume draft acme-sre posting.md    # draft a tailored version from a posting
 resume add-term acme Kubernetes --said "..."  # confirm a keyword in your words and show it on acme's skills
 resume check                        # guardrails on every version
-resume build acme --preview         # -> ~/Downloads/<output>.{docx,pdf}; page JPEGs go to ~/.cache/resume-kit/previews
+resume build acme --preview         # -> ~/Downloads/<output>.{docx,pdf}, or the library; page JPEGs go to ~/.cache/resume-kit/previews
+resume organize                     # what would move into the library's company folders; --apply moves it
 resume build --all --out /tmp/x     # RESUME_KIT_OUT also sets the default directory
 resume build acme --allow-spill     # replace the files with a build past its page target (default: <output>.spill.pdf beside them)
 resume cover acme-detection-engineer --name Alex_Rivera_Cover_Acme --to "Acme Detection Team"
@@ -123,7 +143,7 @@ resume ats jobs.ashbyhq.com --js    # quirks of the ATS behind a URL, with JS he
 
 ## Cover letters
 
-`resume cover LETTER [--name OUT] [--to "Hiring Team"] [--version V] [--out DIR] [--preview]` renders a cover letter written as markdown to `.docx` and `.pdf` with the same letterhead (your name and contact line from `profile.yaml`), fonts and margins as `resume build`, so a letter and a resume sent together look like one set. Files go where `build` writes (`--out`, else `RESUME_KIT_OUT`, else `~/Downloads`), named `--name` or the letter's file name. `LETTER` is a path, or a name in the content directory's `letters/` (see `examples/content/letters/`).
+`resume cover LETTER [--name OUT] [--to "Hiring Team"] [--version V] [--out DIR] [--preview]` renders a cover letter written as markdown to `.docx` and `.pdf` with the same letterhead (your name and contact line from `profile.yaml`), fonts and margins as `resume build`, so a letter and a resume sent together look like one set. Files go where `build` writes (`--out`, else `RESUME_KIT_OUT`, else the library, else `~/Downloads`; in the library's root, to the company's folder), named `--name` or the letter's file name. `LETTER` is a path, or a name in the content directory's `letters/` (see `examples/content/letters/`).
 
 A letter is plain paragraphs separated by blank lines:
 

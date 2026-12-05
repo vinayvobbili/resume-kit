@@ -15,8 +15,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import facts
-from .build import DEFAULT_OUT, BuildError, BuildResult, typeset
+from . import facts, folders
+from .build import BuildError, BuildResult, typeset
 from .content import ContentError, contact_line, content_dir, load_profile, resolve
 
 PAGES = 1  # a cover letter is one page
@@ -104,9 +104,10 @@ def check(text: str, rules: tuple[facts.Rule, ...]) -> tuple[list[str], list[str
     return problems, notes
 
 
-def cover(path: str | Path, out_dir: Path = DEFAULT_OUT, name: str | None = None, to: str | None = None,
+def cover(path: str | Path, out_dir: Path | None = None, name: str | None = None, to: str | None = None,
           version: str | None = None, content: Path | None = None) -> BuildResult:
-    """Render the letter at `path` to out_dir/<name>.docx and .pdf (name defaults to the letter's file name).
+    """Render the letter at `path` to out_dir/<name>.docx and .pdf (name defaults to the letter's file name;
+    out_dir to folders.default_out, and in the library's root to the company's folder there).
     `version`: take the contact line from that resume version (one that hides or swaps a link), not the profile.
     Sentences that pass the guardrails only because they disclaim a forbidden term come back in `result.notes`."""
     content = content or content_dir()
@@ -117,6 +118,11 @@ def cover(path: str | Path, out_dir: Path = DEFAULT_OUT, name: str | None = None
     problems, notes = check(letter.text(), facts.load(content).forbidden)
     if problems:
         raise BuildError(f"{path} fails fact checks:\n  " + "\n  ".join(problems))
+    out_dir = Path(out_dir) if out_dir else folders.default_out(content)
+    lib = folders.load(content)
+    if lib and lib.is_root(out_dir):
+        company = lib.folder(f"{name or letter.stem}.pdf") or lib.folder(f"{letter.stem}.pdf")
+        out_dir = lib.root / (company or "")
     result = typeset(letter, letter.stem, out_dir / f"{name or letter.stem}.docx", PAGES)
     result.fill = 1.0  # a letter is never padded to fill its page, so its last page isn't "mostly blank"
     result.notes = notes

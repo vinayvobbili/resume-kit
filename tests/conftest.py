@@ -2,8 +2,11 @@ import shutil
 
 import pytest
 
-from resume_kit.build import ensure_node_deps
+from resume_kit import build as build_mod
+from resume_kit.build import BuildResult, ensure_node_deps
 from resume_kit.content import EXAMPLE_CONTENT
+
+OVERFLOW = "Certifications\n  AWS Certified Security\n\nOpen source\n  iam-diff\n"
 
 
 def pytest_configure(config):
@@ -28,3 +31,20 @@ def content(tmp_path, monkeypatch):
     shutil.copy(dst / "answers.example.yaml", dst / "answers.yaml")
     monkeypatch.setenv("RESUME_KIT_CONTENT", str(dst))
     return dst
+
+
+@pytest.fixture
+def renders(monkeypatch):
+    """Stand in for the renderer: each build writes a PDF whose bytes say how many pages it has."""
+    pages = {"now": 1}
+
+    def typeset(doc, name, docx, target):
+        n = pages["now"]
+        docx.write_bytes(f"docx {n}".encode())
+        pdf = docx.with_suffix(".pdf")
+        pdf.write_bytes(f"pdf {n}".encode())
+        return BuildResult(name, docx, pdf, n, target, OVERFLOW if n > target else "", 0.95)
+
+    monkeypatch.setattr(build_mod, "typeset", typeset)
+    monkeypatch.setattr(build_mod, "page_count", lambda pdf: int(pdf.read_bytes().split()[1]))
+    return pages
