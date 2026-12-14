@@ -198,8 +198,7 @@ def cmd_organize(args) -> int:
 def cmd_draft(args) -> int:
     text = sys.stdin.read() if args.posting == "-" else Path(args.posting).expanduser().read_text()
     d = draft.draft(args.name, text, title=args.title, parent=args.parent, output=args.output, force=args.force)
-    added = autoterms.add(args.name)
-    print(d.summary() + (f"\n  {autoterms.SAID}{'; '.join(added)}" if added else ""))
+    print(d.summary())  # keywords are judged and added at its build (autoterms.build_fitting): a model takes a while
     return 0
 
 

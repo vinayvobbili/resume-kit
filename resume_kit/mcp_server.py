@@ -116,8 +116,8 @@ def draft_version(name: str, posting_text: str, title: str | None = None, parent
     general version's (one written for no posting), never another job's: `wording` says whose they are.
     Rewrite them from confirmed facts only, then check_facts, build_version and score_version."""
     d = draft.draft(name, posting_text, title=title, parent=parent, force=force)
-    added = autoterms.add(name)
-    return {"version": name, "added_keywords": added,"file": str(d.path), "extends": d.parent, "posting": str(d.posting),
+    # confirmed keywords the posting asks for are judged and added at build_version (added_keywords there)
+    return {"version": name, "file": str(d.path), "extends": d.parent, "posting": str(d.posting),
             "changes": {k: {"parent": a, "draft": b} for k, (a, b) in d.changed.items()},
             "forbidden_ids": d.forbidden, "posting_terms_not_in_profile": d.missing_terms,
             "wording": wording.state(name), "summary": d.summary()}

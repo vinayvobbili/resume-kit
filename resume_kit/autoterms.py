@@ -1,6 +1,7 @@
 """Confirmed keywords a posting asks for go on its version by themselves.
 
-Only terms in terms.yaml (the person confirmed them) are ever added. A version keeps, as its own keys:
+Only terms in terms.yaml (the person confirmed them) are ever added, and only when a model (else the patterns)
+judges that the posting asks for one in its own sense and names a skills line it reads on (termjudge.py). A version keeps, as its own keys:
 `auto_terms` (added by themselves), `removed_terms` (the person took them off: they stay off) and `skip_terms`
 (what a tool such as jobwatch says to leave off here: ignored or a real gap; replaced each time it says).
 
@@ -11,37 +12,30 @@ A build that misses its page target or a fact check with them takes them off one
 from __future__ import annotations
 
 import os
-import re
 from collections.abc import Callable
 from pathlib import Path
 
-from . import terms
+from . import boilerplate, termjudge, terms
 from .build import BuildError, BuildResult
 from .content import ContentError, content_dir, raw_version, resolve
+from .termjudge import named
 
 AUTO, REMOVED, SKIP = "auto_terms", "removed_terms", "skip_terms"
 SAID = "Keywords added by themselves: "
-SWITCH = "RESUME_KIT_AUTO_TERMS"  # "1" turns adding by itself on
+SWITCH = "RESUME_KIT_AUTO_TERMS"  # "0" turns adding by itself off
 
 
-def _loose(text: str) -> str:
-    return " ".join(re.sub(r"[-–—_]+", " ", text.lower()).split())
-
-
-def named(text: str, term: str) -> bool:
-    """The text names the term: a whole word, whatever its case, hyphens or a plural s."""
-    return re.search(rf"(?<![\w+#]){re.escape(_loose(term))}(?:e?s)?(?![\w+#])", _loose(text)) is not None
+def _posting(version: str, content: Path) -> str:
+    posting = raw_version(version, content).get("posting")
+    path = content / posting if posting else None
+    return path.read_text(encoding="utf-8") if path and path.exists() else ""
 
 
 def asked_by(version: str, content: Path | None = None) -> list[str]:
-    """The confirmed terms the version's posting names; [] when it has no posting."""
+    """The confirmed terms the version's posting names outside its notices; [] when it has no posting."""
     content = content or content_dir()
-    posting = raw_version(version, content).get("posting")
-    path = content / posting if posting else None
-    if not path or not path.exists():
-        return []
-    text = path.read_text(encoding="utf-8")
-    return [t for t in terms.load(content) if named(text, t)]
+    text = boilerplate.strip(_posting(version, content))
+    return [t for t in terms.load(content) if named(text, t)] if text else []
 
 
 def on(version: str, content: Path | None = None) -> list[str]:
@@ -53,13 +47,17 @@ def on(version: str, content: Path | None = None) -> list[str]:
 
 def add(version: str, asked: list[str] | None = None, skip: list[str] | None = None,
         content: Path | None = None) -> list[str]:
-    """Put each confirmed term of `asked` (None: what the posting names) on the version, unless its resume shows
-    it already, the person took it off, or it is to be skipped (`skip`, kept in place of the last one; None keeps
-    what is there). Returns the terms on the version that were added by themselves."""
+    """Put each confirmed term the posting asks for on the version, on the line it reads on (termjudge.py), unless
+    its resume shows it already, the person took it off, or it is to be skipped (`skip`, kept in place of the last
+    one; None keeps what is there). The terms judged are what the posting names outside its notices, those of
+    `asked` (a tool's reading of the posting) and those already added by themselves, which come off again when they
+    are judged not asked for or move to the line judged. Returns the terms on the version added by themselves.
+    $RESUME_KIT_AUTO_TERMS=0 turns it off: what was added by itself comes off."""
     content = content or content_dir()
     if raw_version(version, content).get("applied"):
         return []
-    if os.environ.get(SWITCH) != "1":  # off until terms are judged per posting: take back what was added by itself
+    posting = _posting(version, content)
+    if os.environ.get(SWITCH) == "0" or not posting:
         for t in on(version, content):
             terms.drop(version, t, content)
         terms.set_listed(version, AUTO, [], content)
@@ -67,17 +65,31 @@ def add(version: str, asked: list[str] | None = None, skip: list[str] | None = N
     if skip is not None:
         terms.set_listed(version, SKIP, skip, content)
     off = {terms.key(t) for k in (REMOVED, SKIP) for t in terms.listed(version, k, content)}
-    for t in on(version, content):  # skipped since it was added
+    current = on(version, content)
+    for t in current:  # skipped since it was added
         if terms.key(t) in off:
             terms.drop(version, t, content)
-    for t in asked_by(version, content) if asked is None else asked:
+    current = [t for t in current if terms.key(t) not in off]
+    now = {terms.key(t) for t in current}
+    shown = resolve(version, content).text()
+    wanted: dict[str, str] = {}
+    for t in [*current, *asked_by(version, content), *(asked or [])]:
         hit = terms.find(t, content)
-        if not hit or terms.key(hit[0]) in off or named(resolve(version, content).text(), hit[0]):
-            continue
-        try:
-            terms.add(version, hit[0], content=content, auto=True)
-        except ContentError:
-            continue  # no skills line can take it
+        if hit and (k := terms.key(hit[0])) not in off and k not in wanted and (k in now or not named(shown, hit[0])):
+            wanted[k] = hit[0]
+    verdict = termjudge.judge(version, sorted(wanted.values(), key=terms.key), posting, content)
+    lines = {terms.key(t): line for line, ts in terms.added(version, content).items() for t in ts}
+    for k, t in wanted.items():
+        line = verdict.get(t)
+        if k in now and line != lines.get(k):
+            terms.drop(version, t, content)
+            terms.set_listed(version, AUTO, [x for x in terms.listed(version, AUTO, content) if terms.key(x) != k],
+                             content)
+        if line and (k not in now or line != lines.get(k)):
+            try:
+                terms.add(version, t, line=line, content=content, auto=True)
+            except ContentError:
+                continue
     return on(version, content)
 
 

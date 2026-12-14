@@ -165,17 +165,38 @@ def _qualified(text: str, orgs: list[str]) -> bool:
     return any(re.search(rf"(?:\(|\b(?:at|for|with)\s+){re.escape(o)}\b", tail, re.IGNORECASE) for o in orgs)
 
 
-def choose_line(version: str, term: str, near: str = "", content: Path | None = None) -> str:
-    """The skills line of the version a term goes on: the fact that backs it when that is one of the version's
-    skills lines, else the line that shares the most words with the term, then a line labelled for tools, then the
-    one most like a list of tools, then the one sharing the most words with the backing fact, else the first."""
+CLAIM_ITEM_WORDS = 5
+_CLAIM_CUE = re.compile(r"\b(?:expert\w*|experience[ds]?|proficien\w*|knowledge|familiar\w*|ability|able to|"
+                        r"at least|years?)\b", re.IGNORECASE)
+
+
+def claim_line(text: str) -> bool:
+    """A skills line written as a sentence, not a list ("Programming: expertise in at least one programming language,
+    Python"): a keyword appended to it reads as part of that claim, so none is added to it by itself."""
+    items = [x.strip() for x in re.split(r"[,;]", text.split(":", 1)[-1]) if x.strip()]
+    return any(len(x.split()) > CLAIM_ITEM_WORDS or _CLAIM_CUE.search(x) for x in items)
+
+
+def open_lines(version: str, content: Path | None = None) -> dict[str, str]:
+    """{skills id: text} of the version's skills lines a keyword may go on: none of coursework or schooling, and none
+    ending in a time or an employer."""
     content = content or content_dir()
     raw = raw_version(version, content)
     profile = load_profile(content)
     orgs = [o for r in profile["roles"] if (o := str(r.get("org") or "").split(",")[0].strip())]
-    picks = [i for i in raw.get("skills", []) if i not in set(raw["drop"])
-             and not _study_line(i, str(profile["skills"].get(i, "")))
-             and not _qualified(str(profile["skills"].get(i, "")), orgs)]
+    return {i: str(profile["skills"].get(i, "")) for i in raw.get("skills", []) if i not in set(raw["drop"])
+            and not _study_line(i, str(profile["skills"].get(i, "")))
+            and not _qualified(str(profile["skills"].get(i, "")), orgs)}
+
+
+def choose_line(version: str, term: str, near: str = "", content: Path | None = None) -> str:
+    """The skills line of the version a term goes on: the fact that backs it when that is one of the version's
+    skills lines, else a list rather than a sentence, then the line that shares the most words with the term, then a
+    line labelled for tools, then the one most like a list of tools, then the one sharing the most words with the
+    backing fact, else the first."""
+    content = content or content_dir()
+    profile = load_profile(content)
+    picks = list(open_lines(version, content))
     if not picks:
         raise ContentError(f"{version} shows no skills line to add {term!r} to")
     if near in picks:
@@ -185,8 +206,8 @@ def choose_line(version: str, term: str, near: str = "", content: Path | None = 
     def rank(i: str) -> tuple:
         text = profile["skills"][i]
         line = set(tokens(text))
-        return len(own & line), _tool_label(text), _item_words(text) <= LIST_ITEM_WORDS, len(fact & line), \
-            -picks.index(i)
+        return not claim_line(text), len(own & line), _tool_label(text), _item_words(text) <= LIST_ITEM_WORDS, \
+            len(fact & line), -picks.index(i)
     return max(picks, key=rank)
 
 

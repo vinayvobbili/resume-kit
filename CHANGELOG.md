@@ -4,7 +4,7 @@
 
 ### Added
 
-- Confirmed keywords a posting asks for go on a new or rebuilt version by themselves (`resume draft`, `resume build`, `resume auto-terms` for tools), and the result names them. One you took off stays off; one that breaks the page target or a fact check comes off again.
+- Confirmed keywords a posting asks for go on a new or rebuilt version by themselves (`resume build`, `resume auto-terms` for tools), and the result names them. One you took off stays off; one that breaks the page target or a fact check comes off again. Each is judged first, by a free model of the scoring chain (else the patterns): only what the posting really asks for, outside its legal notices, goes on, and only on a skills line it reads on truthfully, never one written as a sentence; one judged otherwise comes off. `RESUME_KIT_AUTO_TERMS=0` turns it off.
 
 ### Fixed
 

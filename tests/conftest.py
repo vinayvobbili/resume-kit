@@ -23,6 +23,17 @@ def example_content(monkeypatch):
     return EXAMPLE_CONTENT
 
 
+@pytest.fixture(autouse=True)
+def no_model(monkeypatch):
+    """No test asks a real model: the patterns judge keywords unless a test stands in for the model."""
+    from resume_kit import llm
+
+    def none(*_a, **_k):
+        raise llm.NoModel("no model in tests")
+    monkeypatch.setattr(llm, "_agy", none)
+    monkeypatch.setattr(llm, "_local", none)
+
+
 @pytest.fixture
 def content(tmp_path, monkeypatch):
     """A writable copy of the example content, with answers.yaml filled from the example."""
