@@ -17,47 +17,51 @@ def test_a_term_needs_the_persons_backing(content):
     assert terms.load() == {}
 
 
-def test_a_confirmed_term_goes_on_the_closest_skills_line_of_that_version_only(content):
+def test_a_confirmed_term_goes_on_a_key_skills_line_of_that_version_only(content):
     variant = content / "variants" / "acme.yaml"
     head = variant.read_text().splitlines()[0]
+    written = resolve("acme").skills
     terms.confirm("log analysis", backed_by=["soc_triage"])
     done = terms.add("acme", "log analysis", near="soc_triage")
-    assert done["line"] == "detection" and done["after"].endswith(", Log analysis")
-    assert "Log analysis" in resolve("acme").skills[0]
+    assert done["after"] == "Key skills: Log analysis"
+    assert resolve("acme").skills == ["Key skills: Log analysis", *written]  # every other line prints as written
     assert not any("Log analysis" in s for s in resolve("base").skills)
     assert variant.read_text().splitlines()[0] == head  # the rest of the file is left as it was
     assert facts.check(resolve("acme")) == []
 
     assert terms.remove("acme", "Log Analysis")
-    assert not any("Log analysis" in s for s in resolve("acme").skills)
+    assert resolve("acme").skills == written
     assert terms.find("log analysis")  # still true of the person
 
 
-def test_a_tool_sharing_no_word_with_any_line_goes_on_a_list_of_tools_not_a_sentence(content):
-    profile = content / "profile.yaml"
-    profile.write_text(profile.read_text().replace(
-        "'Application Security: Threat modeling, SAST/DAST in CI, dependency and secret scanning, secure code review'",
-        "'Application Security: a deep understanding of how secure applications are designed and reviewed'"))
+def test_old_lines_move_to_one_in_the_postings_order_and_what_does_not_fit_is_left_off(content):
+    names = [f"tool{c}" for c in "abcdefghij"]
+    for name in names:
+        terms.confirm(name, said=f"used {name} in production work")
+    (content / "postings").mkdir(exist_ok=True)
+    (content / "postings" / "acme.md").write_text("tooli tooli toolj " + " ".join(names))
     variant = content / "variants" / "acme.yaml"
-    variant.write_text(variant.read_text().replace("skills: [detection, cloud_security, engineering, appsec]",
-                                                   "skills: [appsec, engineering]"))
-    assert terms.choose_line("acme", "Rust") == "engineering"
+    variant.write_text(variant.read_text() + "posting: postings/acme.md\nmust_terms: [toolh]\n"
+                       f"add_terms:\n  detection: [{', '.join(names)}]\n")
+    written = resolve("acme", added=False).skills
+    terms.migrate("acme")
+    assert terms.added("acme") == ["toolh", "tooli", "toolj", "toola", "toolb", "toolc", "toold", "toole"]
+    assert resolve("acme").skills[1:] == written
+    done = terms.add("acme", "toolf")  # a person's own add may pass the cap, and is told
+    assert len(terms.added("acme")) == 9 and "past 8" in done["note"]
 
 
-def test_a_keyword_never_goes_on_a_coursework_line(content):
-    profile = content / "profile.yaml"
-    profile.write_text(profile.read_text().replace(
-        "skills:\n", "skills:\n  study_coursework: 'Graduate coursework: Compilers, Databases, Networks'\n", 1))
+def test_a_sent_version_keeps_the_lines_it_was_sent_with(content):
+    terms.confirm("Kubernetes", said="ran clusters in production")
     variant = content / "variants" / "acme.yaml"
-    variant.write_text(variant.read_text().replace("skills: [detection, cloud_security, engineering, appsec]",
-                                                   "skills: [study_coursework, appsec]"))
-    assert terms.choose_line("acme", "Rust") == "appsec"
-    assert terms.choose_line("acme", "Rust", near="study_coursework") == "appsec"
+    variant.write_text(variant.read_text() + "applied: 2026-01-02\nadd_terms:\n  detection: [Kubernetes]\n")
+    terms.migrate("acme")
+    assert resolve("acme").skills[0].endswith(", Kubernetes")
 
 
 def test_check_fails_a_term_nobody_confirmed(content):
     variant = content / "variants" / "acme.yaml"
-    variant.write_text(variant.read_text() + "add_terms:\n  detection: [Kubernetes]\n")
+    variant.write_text(variant.read_text() + "add_terms: [Kubernetes]\n")
     assert any("not confirmed" in p for p in facts.check(resolve("acme")))
 
 

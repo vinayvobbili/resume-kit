@@ -203,16 +203,20 @@ def cmd_draft(args) -> int:
 
 
 def cmd_auto_terms(args) -> int:
-    """For tools: {asked, off} as JSON on stdin. asked: the confirmed terms the posting asks for (left out: the ones
-    it names); off: terms to leave off this version. Adds them and prints {added, judged_by} (autoterms.py):
-    judged_by is the model that judged them, or "patterns: <why no model did>"."""
+    """For tools: {asked, off, must} as JSON on stdin. asked: the confirmed terms the posting asks for (left out: the
+    ones it names); off: terms to leave off this version; must: those the posting requires. Adds them and prints
+    {added, judged_by, limited, left_off} (autoterms.py): judged_by is the model that judged them, or "patterns: <why
+    no model did>"; limited is {term: its limit} for those asked for and left off because of it; left_off, those the
+    key skills line had no room for."""
     try:
         said = json.loads(sys.stdin.read() or "{}")
-        asked, off = said.get("asked"), said.get("off")
+        asked, off, must = said.get("asked"), said.get("off"), said.get("must")
     except (ValueError, AttributeError):
-        raise ContentError("auto-terms reads a JSON object {asked, off} on stdin") from None
-    added = autoterms.add(args.version, asked, off)
-    print(json.dumps({"added": added, "judged_by": autoterms.JUDGED.get(args.version, "")}, ensure_ascii=False))
+        raise ContentError("auto-terms reads a JSON object {asked, off, must} on stdin") from None
+    added = autoterms.add(args.version, asked, off, must=must)
+    print(json.dumps({"added": added, "judged_by": autoterms.JUDGED.get(args.version, ""),
+                      "limited": autoterms.HELD.get(args.version, {}),
+                      "left_off": autoterms.LEFT.get(args.version, [])}, ensure_ascii=False))
     return 0
 
 
@@ -272,7 +276,9 @@ def cmd_terms(args) -> int:
         return 0
     for term, entry in found.items():
         backing = [f"backed by {', '.join(entry['backed_by'])}" if entry.get("backed_by") else "",
-                   f"in your words: {entry['said']}" if entry.get("said") else ""]
+                   f"in your words: {entry['said']}" if entry.get("said") else "",
+                   f"limit: {entry['limit']}" if entry.get("limit") else "",
+                   "added by itself whatever its limit" if entry.get("auto") is True else ""]
         print(f"{term}: {'; '.join(b for b in backing if b)} ({entry.get('confirmed', '')})")
     return 0
 
@@ -282,11 +288,11 @@ def cmd_add_term(args) -> int:
     if args.remove:
         rows = [{"term": t, "removed": terms.remove(args.version, t)} for t in args.terms]
     else:
-        if (args.backed_by or args.said) and not args.dry_run:
+        if (args.backed_by or args.said or args.limit) and not args.dry_run:
             for t in args.terms:
-                terms.confirm(t, args.backed_by, args.said or "")
+                terms.confirm(t, args.backed_by, args.said or "", limit=args.limit or "")
         act = terms.plan if args.dry_run else terms.add
-        rows = [act(args.version, t, args.near or "", args.line or "") for t in args.terms]
+        rows = [act(args.version, t, args.near or "") for t in args.terms]
     if args.json:
         print(json.dumps(rows, indent=2, ensure_ascii=False))
         return 0
@@ -294,7 +300,12 @@ def cmd_add_term(args) -> int:
         if "removed" in r:
             print(f"{r['term']}: {'taken off' if r['removed'] else 'was not on'} {args.version}")
         else:
-            print(f"{r['term']} {'would go' if args.dry_run else 'goes'} on {r['line']}:\n  {r['after']}")
+            print(f"{r['term']} {'would go' if args.dry_run else 'goes'} on the {terms.LABEL} line:\n  {r['after']}")
+            if note := r.get("note"):
+                print(f"  note: {note}")
+            if limit := args.limit or r.get("limit"):
+                print(f"  limit: {limit} (the line prints the keyword alone; it is not added by itself)"
+                      if (terms.find(r["term"]) or ("", {}))[1].get("auto") is not True else f"  limit: {limit}")
     return 0
 
 
@@ -478,15 +489,16 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--json", action="store_true")
     s.set_defaults(fn=cmd_terms)
 
-    s = sub.add_parser("add-term", help="show a confirmed keyword on one of a version's skills lines; with "
+    s = sub.add_parser("add-term", help="show a confirmed keyword on a version's Key skills line; with "
                        "--backed-by or --said, confirm it first (only what you say is true of you)")
     s.add_argument("version")
     s.add_argument("terms", nargs="+", metavar="term")
     s.add_argument("--backed-by", action="append", default=[], metavar="ID",
                    help="a fact in profile.yaml that shows the term in other words (repeatable)")
     s.add_argument("--said", help="where and how the term is true of you, in your own words")
-    s.add_argument("--near", help="the fact that backs it, to pick the skills line most like it")
-    s.add_argument("--line", help="the skills id to add it to (default: the one most like the fact that backs it)")
+    s.add_argument("--limit", help="the term is true only in a limited way (\"personal project\", \"coursework "
+                   "only\"): it is then never added by itself")
+    s.add_argument("--near", help="a fact that backs it, for --dry-run of one not confirmed yet")
     s.add_argument("--dry-run", action="store_true", help="print the line it would change; change nothing")
     s.add_argument("--remove", action="store_true", help="take the term off the version (it stays confirmed)")
     s.add_argument("--json", action="store_true")
@@ -498,7 +510,7 @@ def main(argv: list[str] | None = None) -> int:
     s.set_defaults(fn=cmd_plan_terms)
 
     s = sub.add_parser("auto-terms", help="for tools: add the confirmed keywords a posting asks for (JSON "
-                       "{asked, off} on stdin)")
+                       "{asked, off, must} on stdin)")
     s.add_argument("version")
     s.set_defaults(fn=cmd_auto_terms)
 

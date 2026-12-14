@@ -36,11 +36,11 @@ LIST_KEYS = ("skills", "open_source", "certs")
 SCALAR_KEYS = ("headline", "summary", "certs_inline", "pages", "undated_education", "hide_contact", "waive",
                "replace_contact")
 # this version's own; not inherited. copy_to: folders a build also copies the PDF into (another tool reads it there)
-# add_terms: confirmed keywords appended to this version's skills lines (terms.py)
+# add_terms: confirmed keywords on this version's key skills line (terms.py)
 # wording: where the headline and summary came from (wording.py)
 # company: the library folder its builds go in, when its title and file name don't say (folders.py)
 OWN_KEYS = ("title", "output", "posting", "applied", "notes", "copy_to", "education_lines", "add_terms", "wording",
-            "company", "auto_terms", "removed_terms", "skip_terms", "read_terms")
+            "company", "auto_terms", "removed_terms", "skip_terms", "read_terms", "must_terms")
 
 
 class ContentError(ValueError):
@@ -256,7 +256,8 @@ def _education(entry: dict, undated: bool) -> dict:
     return {k: v for k, v in entry.items() if k not in ("dates", "gpa")} | {"degree": degree}
 
 
-def resolve(name: str, content: Path | None = None) -> Spec:
+def resolve(name: str, content: Path | None = None, added: bool = True) -> Spec:
+    """The version's facts, ids turned into text. added: with its confirmed keywords (add_terms)."""
     content = content or content_dir()
     profile = load_profile(content)
     v = raw_version(name, content)
@@ -307,12 +308,14 @@ def resolve(name: str, content: Path | None = None) -> Spec:
     if lines := pick(v.get("education_lines", []), profile["skills"], "education_lines"):
         education[0]["lines"] = lines
     skills = pick(v["skills"], profile["skills"], "skills")
-    if extra := v.get("add_terms"):  # confirmed keywords this version appends to its skills lines (terms.py)
+    extra = v.get("add_terms") if added else None  # confirmed keywords this version shows (terms.py)
+    if isinstance(extra, dict) and v.get("applied"):  # sent with them on their lines: a record, printed as it was
         from .terms import apply as with_terms
-        skills = [with_terms(i, text, list(extra.get(i) or []))
+        skills = [with_terms(text, list(extra.get(i) or []))
                   for i, text in zip([i for i in v["skills"] if i not in drop], skills, strict=True)]
+        extra = None
 
-    return Spec(
+    spec = Spec(
         name=profile["name"],
         version=name,
         title=v.get("title", name),
@@ -332,3 +335,10 @@ def resolve(name: str, content: Path | None = None) -> Spec:
         meta={k: v[k] for k in ("applied", "notes", "waive", "copy_to") if k in v}
         | ({"removed_ids": removed} if removed else {}),
     )
+    if extra:  # on one line of their own, first; one the resume says elsewhere isn't repeated
+        from . import terms
+        flat = [t for ts in extra.values() for t in ts or []] if isinstance(extra, dict) else list(extra)
+        text = spec.text()
+        if row := terms.line([str(t) for t in dict.fromkeys(flat) if not terms.shown(text, str(t))]):
+            spec.skills = [row, *spec.skills]
+    return spec
