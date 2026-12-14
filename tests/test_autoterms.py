@@ -3,9 +3,24 @@ The content is the bundled example and the postings are made up."""
 
 from pathlib import Path
 
+import pytest
+
 from resume_kit import autoterms, terms
 from resume_kit.build import BuildResult
 from resume_kit.content import resolve
+
+
+@pytest.fixture(autouse=True)
+def _switched_on(monkeypatch):
+    monkeypatch.setenv(autoterms.SWITCH, "1")
+
+
+def test_off_by_default_and_takes_back_what_it_added(content, monkeypatch):
+    _confirm("Haskell")
+    _posting(content, "Haskell")
+    assert autoterms.add("acme") == ["Haskell"]
+    monkeypatch.delenv(autoterms.SWITCH)
+    assert autoterms.add("acme") == [] and "Haskell" not in resolve("acme").text()
 
 
 def _posting(content, text):

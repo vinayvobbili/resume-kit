@@ -10,6 +10,7 @@ A build that misses its page target or a fact check with them takes them off one
 
 from __future__ import annotations
 
+import os
 import re
 from collections.abc import Callable
 from pathlib import Path
@@ -20,6 +21,7 @@ from .content import ContentError, content_dir, raw_version, resolve
 
 AUTO, REMOVED, SKIP = "auto_terms", "removed_terms", "skip_terms"
 SAID = "Keywords added by themselves: "
+SWITCH = "RESUME_KIT_AUTO_TERMS"  # "1" turns adding by itself on
 
 
 def _loose(text: str) -> str:
@@ -56,6 +58,11 @@ def add(version: str, asked: list[str] | None = None, skip: list[str] | None = N
     what is there). Returns the terms on the version that were added by themselves."""
     content = content or content_dir()
     if raw_version(version, content).get("applied"):
+        return []
+    if os.environ.get(SWITCH) != "1":  # off until terms are judged per posting: take back what was added by itself
+        for t in on(version, content):
+            terms.drop(version, t, content)
+        terms.set_listed(version, AUTO, [], content)
         return []
     if skip is not None:
         terms.set_listed(version, SKIP, skip, content)
