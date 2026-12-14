@@ -2,8 +2,8 @@
 
 Only terms in terms.yaml (the person confirmed them) are ever added, and only when a model (else the patterns)
 judges that the posting asks for one in its own sense (termjudge.py). A limited one (a personal project, coursework,
-familiarity: termlimits.py) stays click-to-add. They go on the version's key skills line (terms.py), at most terms.CAP
-there: the posting's must-haves first, then what it names most. A version keeps, as its own keys: `auto_terms` (added
+familiarity: termlimits.py) stays click-to-add. They go on the version's key skills line (terms.py): every one of the
+posting's must-haves, then what it names most while the line has fewer than terms.CAP. A version keeps, as its own keys: `auto_terms` (added
 by themselves), `removed_terms` (the person took them off: they stay off), `skip_terms` (what a tool such as jobwatch
 says to leave off here: ignored or a real gap) and `must_terms` (what the posting requires).
 
@@ -50,7 +50,7 @@ def add(version: str, asked: list[str] | None = None, skip: list[str] | None = N
         content: Path | None = None, must: list[str] | None = None) -> list[str]:
     """Put each confirmed term the posting asks for on the version's key skills line, unless its resume says it
     elsewhere, the person took it off, or it is to be skipped (`skip`); the line takes terms.CAP, the person's own
-    adds counted first. The terms judged are what the posting names outside its notices, those of `asked` (a tool's
+    adds counted first, and only a must-have goes past it. The terms judged are what the posting names outside its notices, those of `asked` (a tool's
     reading of the posting) and those already added by themselves. `must`: those a tool says the posting requires.
     None for asked, skip or must keeps what was said before. Returns the terms on the version added by themselves.
     $RESUME_KIT_AUTO_TERMS=0 turns it off: what was added by itself comes off. A version that still keeps its terms
@@ -87,8 +87,11 @@ def add(version: str, asked: list[str] | None = None, skip: list[str] | None = N
     terms.set_listed(version, MUST, [*terms.listed(version, MUST, content),
                                      *(t for t in verdict.must if terms.key(t) not in have)], content)
     ranked = terms.rank(version, verdict.asked, content)
-    room = max(0, terms.CAP - len(own))
-    chosen, LEFT[version] = ranked[:room], ranked[room:]
+    must = {terms.key(t) for t in terms.listed(version, MUST, content)}  # what the posting requires goes on, full or not
+    required = [t for t in ranked if terms.key(t) in must]
+    others = [t for t in ranked if terms.key(t) not in must]
+    room = max(0, terms.CAP - len(own) - len(required))
+    chosen, LEFT[version] = [*required, *others[:room]], others[room:]
     terms.put(version, terms.rank(version, [*own, *chosen], content), content)
     terms.set_listed(version, AUTO, chosen, content)
     return on(version, content)

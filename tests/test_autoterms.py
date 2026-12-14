@@ -72,7 +72,17 @@ def test_the_model_decides_what_is_asked_for(content, model):
     assert autoterms.add("acme") == [] and terms.added("acme") == []
 
 
-def test_the_line_takes_must_haves_first_then_what_is_named_most_and_never_passes_its_size(content, model):
+def test_a_must_have_goes_on_a_line_the_persons_own_adds_have_filled(content, model):
+    names = [f"tool{c}" for c in "abcdefghij"]
+    _confirm(*names)
+    _posting(content, " ".join(names))
+    model["verdict"] = {n: n in ("tooli", "toolj") for n in names}
+    for name in names[: terms.CAP]:
+        terms.add("acme", name)
+    assert autoterms.add("acme") == ["tooli", "toolj"] and autoterms.LEFT["acme"] == []
+
+
+def test_the_line_takes_must_haves_first_then_what_is_named_most_and_keeps_to_its_size(content, model):
     names = [f"tool{c}" for c in "abcdefghij"]
     _confirm(*names)
     _posting(content, "toolj toolj " + " ".join(names))

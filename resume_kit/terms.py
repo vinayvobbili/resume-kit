@@ -44,7 +44,7 @@ FILE = "terms.yaml"
 KEY = "add_terms"
 LABEL = "Key skills"
 LINE = "key_skills"  # what a tool is told the line is
-CAP = 8  # terms on the line: more reads as stuffing; adding by itself never passes it, a person's own add may
+CAP = 8  # terms on the line: more reads as stuffing; by itself only a must-have passes it; own adds may
 MIN_SAID = 3  # words: "yes" is a click, not a fact in the person's words
 HEADER = ("# Keywords you confirmed are true of you, each with what backs it: the ids of facts in profile.yaml that\n"
           "# show it in other words (backed_by), or your own words (said). resume-kit and jobwatch only add a term\n"
