@@ -37,6 +37,8 @@ MIN_SAID = 3  # words: "yes" is a click, not a fact in the person's words
 LIST_ITEM_WORDS = 3
 _TOOL_LABEL = re.compile(r"\b(?:programming|languages?|frameworks?|stack|tools?|technolog(?:y|ies)|platforms?)\b",
                          re.IGNORECASE)
+# a line that lists what was studied: a keyword tacked onto it would claim it was taught, not done at work
+_STUDY_LABEL = re.compile(r"\b(?:coursework|courses|education)\b", re.IGNORECASE)
 HEADER = ("# Keywords you confirmed are true of you, each with what backs it: the ids of facts in profile.yaml that\n"
           "# show it in other words (backed_by), or your own words (said). resume-kit and jobwatch only add a term\n"
           "# here when you confirm it; a version shows one with add_terms (see `resume add-term`).\n")
@@ -143,18 +145,25 @@ def _item_words(text: str) -> float:
     return sum(len(x.split()) for x in items) / len(items) if items else 99.0
 
 
+def _study_line(skill_id: str, text: str) -> bool:
+    """A skills line of coursework or schooling, by its id or its label."""
+    label = text.split(":", 1)[0] if ":" in text else ""
+    return any(_STUDY_LABEL.search(x) for x in (skill_id.replace("_", " "), label))
+
+
 def choose_line(version: str, term: str, near: str = "", content: Path | None = None) -> str:
     """The skills line of the version a term goes on: the fact that backs it when that is one of the version's
     skills lines, else the line that shares the most words with the term, then a line labelled for tools, then the
     one most like a list of tools, then the one sharing the most words with the backing fact, else the first."""
     content = content or content_dir()
     raw = raw_version(version, content)
-    picks = [i for i in raw.get("skills", []) if i not in set(raw["drop"])]
+    profile = load_profile(content)
+    picks = [i for i in raw.get("skills", []) if i not in set(raw["drop"])
+             and not _study_line(i, str(profile["skills"].get(i, "")))]
     if not picks:
         raise ContentError(f"{version} shows no skills line to add {term!r} to")
     if near in picks:
         return near
-    profile = load_profile(content)
     own, fact = set(tokens(term)), set(tokens(_fact_ids(profile).get(near, "")))
 
     def rank(i: str) -> tuple:

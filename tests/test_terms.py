@@ -44,6 +44,17 @@ def test_a_tool_sharing_no_word_with_any_line_goes_on_a_list_of_tools_not_a_sent
     assert terms.choose_line("acme", "Rust") == "engineering"
 
 
+def test_a_keyword_never_goes_on_a_coursework_line(content):
+    profile = content / "profile.yaml"
+    profile.write_text(profile.read_text().replace(
+        "skills:\n", "skills:\n  study_coursework: 'Graduate coursework: Compilers, Databases, Networks'\n", 1))
+    variant = content / "variants" / "acme.yaml"
+    variant.write_text(variant.read_text().replace("skills: [detection, cloud_security, engineering, appsec]",
+                                                   "skills: [study_coursework, appsec]"))
+    assert terms.choose_line("acme", "Rust") == "appsec"
+    assert terms.choose_line("acme", "Rust", near="study_coursework") == "appsec"
+
+
 def test_check_fails_a_term_nobody_confirmed(content):
     variant = content / "variants" / "acme.yaml"
     variant.write_text(variant.read_text() + "add_terms:\n  detection: [Kubernetes]\n")
