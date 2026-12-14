@@ -44,7 +44,7 @@ HEADER = ("# Keywords you confirmed are true of you, each with what backs it: th
           "# here when you confirm it; a version shows one with add_terms (see `resume add-term`).\n")
 
 
-def _key(term: str) -> str:
+def key(term: str) -> str:
     return " ".join(term.split()).lower()
 
 
@@ -62,7 +62,7 @@ def load(content: Path | None = None) -> dict[str, dict]:
 
 def find(term: str, content: Path | None = None) -> tuple[str, dict] | None:
     """The confirmed entry for `term` (any case and spacing), or None."""
-    return next(((t, v) for t, v in load(content).items() if _key(t) == _key(term)), None)
+    return next(((t, v) for t, v in load(content).items() if key(t) == key(term)), None)
 
 
 def _fact_ids(profile: dict) -> dict[str, str]:
@@ -151,6 +151,20 @@ def _study_line(skill_id: str, text: str) -> bool:
     return any(_STUDY_LABEL.search(x) for x in (skill_id.replace("_", " "), label))
 
 
+_SPAN = re.compile(r"\b(?:19|20)\d{2}\b|\b\d+\+?[- ]years?\b|\byears (?:of|in)\b", re.IGNORECASE)
+
+
+def _qualified(text: str, orgs: list[str]) -> bool:
+    """A line ending in a time or an employer ("... across 15 years of software engineering", "(... 2014 to 2020)",
+    "... at Initech"): a keyword appended after it would claim that span, or that employer, for itself."""
+    text = text.rstrip().rstrip(".;")
+    last = re.search(r"\([^()]*\)$", text)
+    tail = last.group(0) if last else text.rsplit(",", 1)[-1]
+    if _SPAN.search(tail):
+        return True
+    return any(re.search(rf"(?:\(|\b(?:at|for|with)\s+){re.escape(o)}\b", tail, re.IGNORECASE) for o in orgs)
+
+
 def choose_line(version: str, term: str, near: str = "", content: Path | None = None) -> str:
     """The skills line of the version a term goes on: the fact that backs it when that is one of the version's
     skills lines, else the line that shares the most words with the term, then a line labelled for tools, then the
@@ -158,8 +172,10 @@ def choose_line(version: str, term: str, near: str = "", content: Path | None = 
     content = content or content_dir()
     raw = raw_version(version, content)
     profile = load_profile(content)
+    orgs = [o for r in profile["roles"] if (o := str(r.get("org") or "").split(",")[0].strip())]
     picks = [i for i in raw.get("skills", []) if i not in set(raw["drop"])
-             and not _study_line(i, str(profile["skills"].get(i, "")))]
+             and not _study_line(i, str(profile["skills"].get(i, "")))
+             and not _qualified(str(profile["skills"].get(i, "")), orgs)]
     if not picks:
         raise ContentError(f"{version} shows no skills line to add {term!r} to")
     if near in picks:
@@ -174,13 +190,24 @@ def choose_line(version: str, term: str, near: str = "", content: Path | None = 
     return max(picks, key=rank)
 
 
-def _write(version: str, value: dict, content: Path) -> None:
-    """Replace the version file's own add_terms block, leaving the rest of the file (comments too) as it is."""
+def listed(version: str, name: str, content: Path | None = None) -> list[str]:
+    """One of the version's own lists of terms (autoterms.py): auto_terms, removed_terms or skip_terms."""
+    return [str(t) for t in raw_version(version, content).get(name) or []]
+
+
+def set_listed(version: str, name: str, value: list[str], content: Path | None = None) -> None:
+    content = content or content_dir()
+    if value != listed(version, name, content):
+        _write(version, value, content, name)
+
+
+def _write(version: str, value: dict | list, content: Path, name: str = KEY) -> None:
+    """Replace one of the version file's own blocks, leaving the rest of the file (comments too) as it is."""
     path = content / "variants" / f"{version}.yaml"
     lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
     out, inside = [], False
     for line in lines:
-        if line.startswith(f"{KEY}:"):
+        if line.startswith(f"{name}:"):
             inside = True
             continue
         if inside and (line.startswith((" ", "\t", "-")) or not line.strip()):
@@ -189,7 +216,7 @@ def _write(version: str, value: dict, content: Path) -> None:
         out.append(line)
     text = "".join(out)
     if value:
-        text = text.rstrip("\n") + "\n" + yaml.safe_dump({KEY: value}, sort_keys=False, allow_unicode=True,
+        text = text.rstrip("\n") + "\n" + yaml.safe_dump({name: value}, sort_keys=False, allow_unicode=True,
                                                          default_flow_style=None, width=110)
     path.write_text(text, encoding="utf-8")
 
@@ -206,8 +233,10 @@ def plan(version: str, term: str, near: str = "", line: str = "", content: Path 
     return {"term": term, "line": line, "before": before, "after": apply(line, before, [term])}
 
 
-def add(version: str, term: str, near: str = "", line: str = "", content: Path | None = None) -> dict:
-    """Show a confirmed term on one of the version's skills lines (see plan). ContentError when nobody confirmed it."""
+def add(version: str, term: str, near: str = "", line: str = "", content: Path | None = None,
+        auto: bool = False) -> dict:
+    """Show a confirmed term on one of the version's skills lines (see plan). ContentError when nobody confirmed it.
+    auto: added by itself (autoterms.py), else the person's own add, which also forgets that they once took it off."""
     content = content or content_dir()
     if not (hit := find(term, content)):
         raise ContentError(f"{term!r} is not confirmed: confirm it first, with the facts that show it or your own words")
@@ -215,17 +244,33 @@ def add(version: str, term: str, near: str = "", line: str = "", content: Path |
     if raw_version(version, content).get("applied"):
         raise ContentError(f"{version} was applied with: it records what was sent, so it isn't changed")
     now = added(version, content)
-    if not any(_key(t) == _key(hit[0]) for t in now.get(done["line"], [])):
+    if not any(key(t) == key(hit[0]) for line_ in now.values() for t in line_):
         now.setdefault(done["line"], []).append(hit[0])
     _write(version, now, content)
+    mine = [t for t in listed(version, "auto_terms", content) if key(t) != key(hit[0])]
+    set_listed(version, "auto_terms", [*mine, hit[0]] if auto else mine, content)
+    if not auto:
+        set_listed(version, "removed_terms",
+                   [t for t in listed(version, "removed_terms", content) if key(t) != key(hit[0])], content)
     return done
 
 
 def remove(version: str, term: str, content: Path | None = None) -> bool:
-    """Take the term off the version's lines (its confirmation stays: it is still true). Whether it was there."""
+    """The person takes the term off the version (its confirmation stays: it is still true), and it stays off: it is
+    not added by itself again. Whether it was there."""
+    content = content or content_dir()
+    if not drop(version, term, content):
+        return False
+    off = [t for t in listed(version, "removed_terms", content) if key(t) != key(term)]
+    set_listed(version, "removed_terms", [*off, term], content)
+    return True
+
+
+def drop(version: str, term: str, content: Path | None = None) -> bool:
+    """Take the term off the version's lines. Whether it was there."""
     content = content or content_dir()
     now = added(version, content)
-    left = {k: [t for t in v if _key(t) != _key(term)] for k, v in now.items()}
+    left = {k: [t for t in v if key(t) != key(term)] for k, v in now.items()}
     left = {k: v for k, v in left.items() if v}
     if left == now:
         return False

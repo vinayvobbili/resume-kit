@@ -12,7 +12,7 @@ from pathlib import Path
 
 import yaml
 
-from . import apply, cover, draft, facts, folders, gaps, organize, pagefit, score, terms, trace, wording
+from . import apply, autoterms, cover, draft, facts, folders, gaps, organize, pagefit, score, terms, trace, wording
 from .build import BuildError, build, preview
 from .content import (
     ContentError,
@@ -138,9 +138,11 @@ def cmd_build(args) -> int:
         return 2
     bad = 0
     for name in names:
+        def make(name=name):
+            return build(name, args.out, as_sent=args.as_sent, allow_spill=args.allow_spill, copy=not args.no_copy)
+
         try:
-            result = build(name, args.out, as_sent=args.as_sent, allow_spill=args.allow_spill,
-                           copy=not args.no_copy)
+            result = make() if args.as_sent else autoterms.build_fitting(name, make)
         except BuildError as e:  # one version that can't be sent again doesn't stop the rest of --all
             print(f"error: {e}", file=sys.stderr)
             bad += 1
@@ -196,7 +198,20 @@ def cmd_organize(args) -> int:
 def cmd_draft(args) -> int:
     text = sys.stdin.read() if args.posting == "-" else Path(args.posting).expanduser().read_text()
     d = draft.draft(args.name, text, title=args.title, parent=args.parent, output=args.output, force=args.force)
-    print(d.summary())
+    added = autoterms.add(args.name)
+    print(d.summary() + (f"\n  {autoterms.SAID}{'; '.join(added)}" if added else ""))
+    return 0
+
+
+def cmd_auto_terms(args) -> int:
+    """For tools: {asked, off} as JSON on stdin. asked: the confirmed terms the posting asks for (left out: the ones
+    it names); off: terms to leave off this version. Adds them and prints {added} (autoterms.py)."""
+    try:
+        said = json.loads(sys.stdin.read() or "{}")
+        asked, off = said.get("asked"), said.get("off")
+    except (ValueError, AttributeError):
+        raise ContentError("auto-terms reads a JSON object {asked, off} on stdin") from None
+    print(json.dumps({"added": autoterms.add(args.version, asked, off)}, ensure_ascii=False))
     return 0
 
 
@@ -480,6 +495,11 @@ def main(argv: list[str] | None = None) -> int:
                        "stdin), changing nothing")
     s.add_argument("version")
     s.set_defaults(fn=cmd_plan_terms)
+
+    s = sub.add_parser("auto-terms", help="for tools: add the confirmed keywords a posting asks for (JSON "
+                       "{asked, off} on stdin)")
+    s.add_argument("version")
+    s.set_defaults(fn=cmd_auto_terms)
 
     s = sub.add_parser("answers", help="standard application-form answers")
     s.add_argument("section", nargs="?")

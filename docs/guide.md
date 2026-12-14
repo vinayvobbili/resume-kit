@@ -104,7 +104,9 @@ resume add-term acme Kubernetes --remove                          # off the vers
 resume terms                                                      # what you confirmed, and what backs each
 ```
 
-The line is the skills line most like the fact that backs it (`--near ID`, or name one with `--line`). `add_terms` is the version's own, like `title`, and `resume check` fails a version that adds a term nobody confirmed or adds to a skills line it doesn't show. Build afterwards: the page target still holds. jobwatch's ATS check does this from a click, showing the fact and the new line first.
+The line is the skills line most like the fact that backs it (`--near ID`, or name one with `--line`). `add_terms` is the version's own, like `title`, and `resume check` fails a version that adds a term nobody confirmed or adds to a skills line it doesn't show. Build afterwards: the page target still holds. A keyword never goes on a line of coursework, or after a time or an employer ("... across 15 years", "(2014 to 2020)"), where it would claim that span for itself. jobwatch's ATS check does this from a click, showing the fact and the new line first.
+
+**Confirmed keywords a posting asks for are added by themselves.** `resume draft`, and each `resume build` of a version not yet applied with, puts on every confirmed keyword the version's posting names and its resume doesn't show (jobwatch also passes the ones the posting asks for in other spellings). The result says which (`Keywords added by themselves:`). One you take off (`--remove`) stays off that version, and one that would push the resume past its page target or fail a fact check comes off again. Nothing you haven't confirmed is ever added.
 
 ## Guardrails
 

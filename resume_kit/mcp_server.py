@@ -8,7 +8,7 @@ from pathlib import Path
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
-from . import apply, cover, draft, facts, score, terms, wording
+from . import apply, autoterms, cover, draft, facts, score, terms, wording
 from .build import build, preview
 from .content import ContentError, content_dir, raw_version, resolve
 from .content import list_versions as _list_versions
@@ -60,9 +60,14 @@ def build_version(version: str, out_dir: str | None = None, with_preview: bool =
     was sent too. as_sent: re-render it as it was sent instead (not to send again). A build past its page target
     does not replace the existing files: it comes back as <name>.spill.pdf (held_back true) and the files and
     copy_to copies stay as they were; allow_spill replaces them anyway. The build replaced is kept as <name>.prev.pdf."""
-    r = build(version, Path(out_dir) if out_dir else None, as_sent=as_sent, allow_spill=allow_spill)
+    def make():
+        return build(version, Path(out_dir) if out_dir else None, as_sent=as_sent, allow_spill=allow_spill)
+
+    r = make() if as_sent else autoterms.build_fitting(version, make)
     result = {"version": version, "pages": r.pages, "target_pages": r.target, "ok": r.ok,
               "last_page_fill": round(r.fill, 2), "docx": str(r.docx), "pdf": str(r.pdf)}
+    if added := [n for n in r.notes if n.startswith(autoterms.SAID)]:
+        result["added_keywords"] = added[0].removeprefix(autoterms.SAID).split("; ")
     if r.held_back:
         result.update(held_back=True, lines_over=r.lines_over)
     if r.previous:
@@ -111,7 +116,8 @@ def draft_version(name: str, posting_text: str, title: str | None = None, parent
     general version's (one written for no posting), never another job's: `wording` says whose they are.
     Rewrite them from confirmed facts only, then check_facts, build_version and score_version."""
     d = draft.draft(name, posting_text, title=title, parent=parent, force=force)
-    return {"version": name, "file": str(d.path), "extends": d.parent, "posting": str(d.posting),
+    added = autoterms.add(name)
+    return {"version": name, "added_keywords": added,"file": str(d.path), "extends": d.parent, "posting": str(d.posting),
             "changes": {k: {"parent": a, "draft": b} for k, (a, b) in d.changed.items()},
             "forbidden_ids": d.forbidden, "posting_terms_not_in_profile": d.missing_terms,
             "wording": wording.state(name), "summary": d.summary()}
