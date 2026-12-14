@@ -204,13 +204,15 @@ def cmd_draft(args) -> int:
 
 def cmd_auto_terms(args) -> int:
     """For tools: {asked, off} as JSON on stdin. asked: the confirmed terms the posting asks for (left out: the ones
-    it names); off: terms to leave off this version. Adds them and prints {added} (autoterms.py)."""
+    it names); off: terms to leave off this version. Adds them and prints {added, judged_by} (autoterms.py):
+    judged_by is the model that judged them, or "patterns: <why no model did>"."""
     try:
         said = json.loads(sys.stdin.read() or "{}")
         asked, off = said.get("asked"), said.get("off")
     except (ValueError, AttributeError):
         raise ContentError("auto-terms reads a JSON object {asked, off} on stdin") from None
-    print(json.dumps({"added": autoterms.add(args.version, asked, off)}, ensure_ascii=False))
+    added = autoterms.add(args.version, asked, off)
+    print(json.dumps({"added": added, "judged_by": autoterms.JUDGED.get(args.version, "")}, ensure_ascii=False))
     return 0
 
 

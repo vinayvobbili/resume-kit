@@ -166,15 +166,21 @@ def _qualified(text: str, orgs: list[str]) -> bool:
 
 
 CLAIM_ITEM_WORDS = 5
-_CLAIM_CUE = re.compile(r"\b(?:expert\w*|experience[ds]?|proficien\w*|knowledge|familiar\w*|ability|able to|"
-                        r"at least|years?)\b", re.IGNORECASE)
+# how a sentence about oneself opens ("expertise in", "experience with", "proficient in", "at least one")
+_CLAIM_OPENING = re.compile(r"^(?:(?:deep|strong|broad|hands-on|solid)\s+)?(?:expert(?:ise)?|experience[d]?|"
+                            r"proficien(?:t|cy)|knowledge|familiar(?:ity)?|ability|able to|skilled)\b|\bat least\b",
+                            re.IGNORECASE)
 
 
 def claim_line(text: str) -> bool:
     """A skills line written as a sentence, not a list ("Programming: expertise in at least one programming language,
-    Python"): a keyword appended to it reads as part of that claim, so none is added to it by itself."""
+    Python"): its first item opens like a sentence about oneself, or most of its items are long. A keyword appended to
+    it reads as part of that claim, so none is added to it by itself. A list with one longer item is still a list."""
     items = [x.strip() for x in re.split(r"[,;]", text.split(":", 1)[-1]) if x.strip()]
-    return any(len(x.split()) > CLAIM_ITEM_WORDS or _CLAIM_CUE.search(x) for x in items)
+    if not items:
+        return False
+    long = sum(len(x.split()) > CLAIM_ITEM_WORDS for x in items)
+    return bool(_CLAIM_OPENING.search(items[0])) or long * 2 > len(items)
 
 
 def open_lines(version: str, content: Path | None = None) -> dict[str, str]:

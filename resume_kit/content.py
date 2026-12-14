@@ -40,7 +40,7 @@ SCALAR_KEYS = ("headline", "summary", "certs_inline", "pages", "undated_educatio
 # wording: where the headline and summary came from (wording.py)
 # company: the library folder its builds go in, when its title and file name don't say (folders.py)
 OWN_KEYS = ("title", "output", "posting", "applied", "notes", "copy_to", "education_lines", "add_terms", "wording",
-            "company", "auto_terms", "removed_terms", "skip_terms")
+            "company", "auto_terms", "removed_terms", "skip_terms", "read_terms")
 
 
 class ContentError(ValueError):

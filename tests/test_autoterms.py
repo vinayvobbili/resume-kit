@@ -92,11 +92,25 @@ def test_no_keyword_goes_on_a_line_written_as_a_sentence(content):
     assert terms.choose_line("acme", "Python profiling") == "appsec"  # a person's own add avoids it too
 
 
+def test_with_no_model_a_named_term_lands_on_a_tools_line_and_the_build_says_patterns_judged(content, tmp_path):
+    _confirm("distributed systems", "identity")
+    _posting(content, "You will design distributed systems.\n\n" + EEO)
+    assert autoterms.add("acme") == ["distributed systems"]
+    assert terms.added("acme") == {"engineering": ["distributed systems"]}
+    pdf = tmp_path / "cv.pdf"
+    result = autoterms.build_fitting("acme", lambda: BuildResult("acme", pdf.with_suffix(".docx"), pdf, 1, 1, "", 0.9))
+    assert result.notes[-1].startswith("Keywords judged by patterns: no model answered")
+
+
+def test_a_list_with_one_longer_item_is_still_a_list():
+    assert not terms.claim_line("AI: LLM agents, retrieval-augmented generation over internal wiki pages, evals")
+
+
 def test_a_tool_says_what_is_asked_and_what_stays_off(content):
     _confirm("Terraform modules", "Haskell")
     _posting(content, "Terraform modules, some Haskell.")
     assert autoterms.add("acme", asked=["Haskell", "Terraform modules"], skip=["Haskell"]) == ["Terraform modules"]
-    assert autoterms.add("acme", asked=[], skip=["Terraform modules"]) == []
+    assert autoterms.add("acme", asked=[], skip=["Terraform modules"]) == ["Haskell"]  # the skip list is replaced
     assert "Terraform modules" not in resolve("acme").text()
 
 

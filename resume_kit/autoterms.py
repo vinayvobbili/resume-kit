@@ -20,8 +20,9 @@ from .build import BuildError, BuildResult
 from .content import ContentError, content_dir, raw_version, resolve
 from .termjudge import named
 
-AUTO, REMOVED, SKIP = "auto_terms", "removed_terms", "skip_terms"
+AUTO, REMOVED, SKIP, READ = "auto_terms", "removed_terms", "skip_terms", "read_terms"
 SAID = "Keywords added by themselves: "
+JUDGED: dict[str, str] = {}  # {version: who judged its keywords last, in this process} (termjudge.Verdict.by)
 SWITCH = "RESUME_KIT_AUTO_TERMS"  # "0" turns adding by itself off
 
 
@@ -54,6 +55,7 @@ def add(version: str, asked: list[str] | None = None, skip: list[str] | None = N
     are judged not asked for or move to the line judged. Returns the terms on the version added by themselves.
     $RESUME_KIT_AUTO_TERMS=0 turns it off: what was added by itself comes off."""
     content = content or content_dir()
+    JUDGED.pop(version, None)
     if raw_version(version, content).get("applied"):
         return []
     posting = _posting(version, content)
@@ -64,6 +66,9 @@ def add(version: str, asked: list[str] | None = None, skip: list[str] | None = N
         return []
     if skip is not None:
         terms.set_listed(version, SKIP, skip, content)
+    if asked is not None:  # kept, so the build after it judges the same terms (and the model's answer is reused)
+        terms.set_listed(version, READ, asked, content)
+    asked = terms.listed(version, READ, content)
     off = {terms.key(t) for k in (REMOVED, SKIP) for t in terms.listed(version, k, content)}
     current = on(version, content)
     for t in current:  # skipped since it was added
@@ -73,14 +78,15 @@ def add(version: str, asked: list[str] | None = None, skip: list[str] | None = N
     now = {terms.key(t) for t in current}
     shown = resolve(version, content).text()
     wanted: dict[str, str] = {}
-    for t in [*current, *asked_by(version, content), *(asked or [])]:
+    for t in [*current, *asked_by(version, content), *asked]:
         hit = terms.find(t, content)
         if hit and (k := terms.key(hit[0])) not in off and k not in wanted and (k in now or not named(shown, hit[0])):
             wanted[k] = hit[0]
-    verdict = termjudge.judge(version, sorted(wanted.values(), key=terms.key), posting, content)
+    verdict = termjudge.judge(version, sorted(wanted.values(), key=terms.key), posting, content, read=asked)
+    JUDGED[version] = verdict.by
     lines = {terms.key(t): line for line, ts in terms.added(version, content).items() for t in ts}
     for k, t in wanted.items():
-        line = verdict.get(t)
+        line = verdict.lines.get(t)
         if k in now and line != lines.get(k):
             terms.drop(version, t, content)
             terms.set_listed(version, AUTO, [x for x in terms.listed(version, AUTO, content) if terms.key(x) != k],
@@ -126,4 +132,6 @@ def build_fitting(version: str, make: Callable[[], BuildResult], content: Path |
         raise error
     if left := on(version, content):
         result.notes.append(SAID + "; ".join(left))
+    if (by := JUDGED.get(version, "")).startswith(termjudge.PATTERNS):
+        result.notes.append(f"Keywords judged by {by}")
     return result

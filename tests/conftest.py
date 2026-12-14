@@ -32,6 +32,7 @@ def no_model(monkeypatch):
         raise llm.NoModel("no model in tests")
     monkeypatch.setattr(llm, "_agy", none)
     monkeypatch.setattr(llm, "_local", none)
+    monkeypatch.setattr(llm.claudeapi, "complete", none)
 
 
 @pytest.fixture
