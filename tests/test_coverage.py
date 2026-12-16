@@ -84,3 +84,20 @@ def test_the_key_skills_line_holds_the_cap_and_names_what_did_not_fit(content):
     assert len(d.coverage.line) == terms.CAP and "Zephyr" not in d.coverage.line  # a picked bullet prints Zephyr
     over = [t for t, why in d.coverage.uncovered.items() if why.startswith("cap reached")]
     assert len(over) == 3 and set(over) | set(d.coverage.line) == set(names)
+
+
+def test_a_must_have_goes_past_the_cap_and_only_the_others_are_held_to_it(content):
+    make(content)
+    names = [f"Widget{n}" for n in range(terms.CAP + 2)]
+    for name in names:
+        terms.confirm(name, said=f"used {name} in production work")
+    terms.confirm("Extra", said="used Extra in production work")
+    d = draft.draft("globex", POSTING, ats_terms=[*(Term(n, "must") for n in names), Term("Extra", "nice")],
+                    parent="base")
+    assert d.coverage.line == names and d.coverage.uncovered["Extra"].startswith("cap reached")
+
+
+def test_a_reading_tools_pattern_counts_a_plural_the_term_does_not_name():
+    from resume_kit.atsterms import _row, prints
+    row = {"term": "Zephyr", "kind": "must", "pattern": r"(?<![\w+#.])Zephyrs?(?![\w+#])"}
+    assert prints("Ran many Zephyrs daily", _row(row)) and not prints("Ran many Zephyrs daily", Term("Zephyr"))

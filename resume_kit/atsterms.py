@@ -2,7 +2,7 @@
 mentioned (a must counts for twice a nice-to-have, as in jobwatch's `jobwatch ats`).
 
 A tool that already read the posting passes its terms to `resume draft --terms FILE`: a JSON list of terms (strings or
-{term, kind, aliases}), or what `jobwatch ats KEY --format json` prints (its found and missing lists). Without a
+{term, kind, aliases, pattern}), or what `jobwatch ats KEY --format json` prints (its found and missing lists). Without a
 file the posting is read here, plainly: the terms in terms.yaml it names, the tools and acronyms it writes, and its
 phrases that your facts also print, the requirement lines first.
 
@@ -41,6 +41,7 @@ class Term:
     kind: str = "mentioned"
     aliases: tuple[str, ...] = ()
     off: tuple[str, ...] = ()  # names a guardrail forbids (coverage.py): they answer nothing
+    regex: str = ""            # the reading tool's own pattern (jobwatch's catalog: plurals, "K8s"); case-insensitive
 
     def names(self) -> list[str]:
         """What answers the term: its own words, its aliases, and, for a list ("RAG and vector search"), each item."""
@@ -56,7 +57,16 @@ def pattern(term: str) -> re.Pattern:
 
 def prints(text: str, term: Term) -> bool:
     """The text shows the term (or an alias) the way the ATS check matches it."""
+    if term.regex and not term.off and _compiled(term.regex).search(text):  # a guardrail's `off` names bar it
+        return True
     return any(pattern(n).search(text) for n in term.names())
+
+
+def _compiled(regex: str) -> re.Pattern:
+    try:
+        return re.compile(regex, re.IGNORECASE)
+    except re.error:
+        return re.compile(r"(?!)")  # a pattern that can't be read answers nothing; the names still do
 
 
 def weight(terms: list[Term]) -> int:
@@ -75,7 +85,7 @@ def _row(row: object) -> Term | None:
     if isinstance(row, dict) and str(row.get("term", "")).strip():
         kind = str(row.get("kind") or "mentioned")
         return Term(str(row["term"]).strip(), kind if kind in KINDS else "mentioned",
-                    tuple(str(a) for a in row.get("aliases") or []))
+                    tuple(str(a) for a in row.get("aliases") or []), regex=str(row.get("pattern") or ""))
     return None
 
 

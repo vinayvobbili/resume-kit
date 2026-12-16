@@ -54,7 +54,7 @@ class Report:
     terms: list[Term]
     covered: dict[str, list[str]]       # term -> ids of the picked facts that print it
     uncovered: dict[str, str]           # term -> why
-    line: list[str]                     # terms for the Key skills line, in order, at most terms.CAP
+    line: list[str]                     # terms for the Key skills line: every must-have, then others up to terms.CAP
     before: int | None = None           # ATS % with the relevance-only picks
     after: int | None = None            # with the coverage-aware picks
     with_line: int | None = None        # and with the Key skills line
@@ -85,13 +85,15 @@ def report(terms: list[Term], cover: Cover, picked: dict[str, str], pool: dict[s
     rest = [t for t in cover.terms if t.term not in covered]
     confirmed = [t for t in rest if kit_terms.find(t.term, content)]
     ranked = sorted(confirmed, key=lambda t: (-WEIGHT[t.kind], t.term.lower()))
-    line = [t.term for t in ranked][:kit_terms.CAP]
+    # The same rule as autoterms.add: a must-have always goes on the line, the cap limits only the rest.
+    musts = [t.term for t in ranked if t.kind == "must"]
+    line = musts + [t.term for t in ranked if t.kind != "must"][:max(0, kit_terms.CAP - len(musts))]
     uncovered: dict[str, str] = {t: f"guardrail gap: {g}" for t, g in cover.gaps.items()}
     for t in rest:
         if t.term in line:
             continue
         if t in confirmed:
-            uncovered[t.term] = f"cap reached: the {kit_terms.LABEL} line holds {kit_terms.CAP}"
+            uncovered[t.term] = f"cap reached: the {kit_terms.LABEL} line holds {kit_terms.CAP} (must-haves excepted)"
         elif ids := [i for i, text in pool.items() if prints(text, t)]:
             uncovered[t.term] = f"not picked: {ids[0]} prints it, but the page budget has no room"
         else:
