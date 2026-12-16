@@ -19,10 +19,12 @@ from pathlib import Path
 
 import yaml
 
+from . import atsterms, coverage, wording
 from . import facts as guardrails
-from . import wording
+from . import terms as kit_terms
 from .build import NAME_MAX
 from .content import ContentError, content_dir, list_versions, load_profile, raw_version, resolve
+from .coverage import LONG, Cover
 
 # A word block reads better than a 100-item list literal.
 _STOP = set("""
@@ -103,6 +105,7 @@ class Draft:
     missing_terms: list[str] = field(default_factory=list)
     forbidden: list[str] = field(default_factory=list)  # profile ids a guardrail rules out
     changed: dict[str, tuple[list, list]] = field(default_factory=dict)  # section -> (parent's, draft's)
+    coverage: coverage.Report | None = None  # which picked facts print the posting's ATS terms, and what is left
 
     def summary(self) -> str:
         out = [f"Drafted {self.path} (extends {self.parent}); posting saved to {self.posting}"]
@@ -116,6 +119,7 @@ class Draft:
             out.append(f"  never picked, a guardrail forbids: {', '.join(self.forbidden)}")
         out.append(f"  headline and summary: {wording.state(self.name, self.path.parent.parent)['why']} "
                    "Tailor them with confirmed facts only (`resume wording` checks and records them).")
+        out += self.coverage.lines() if self.coverage else []
         if self.missing_terms:
             out.append(f"  posting terms no fact mentions (gaps, or different wording): {', '.join(self.missing_terms)}")
         return "\n".join(out)
@@ -151,7 +155,8 @@ def _output(person: str, name: str, title: str = "") -> str:
 
 
 def draft(name: str, posting_text: str, title: str | None = None, parent: str | None = None,
-          output: str | None = None, content: Path | None = None, force: bool = False) -> Draft:
+          output: str | None = None, content: Path | None = None, force: bool = False,
+          ats_terms: list[atsterms.Term] | None = None) -> Draft:
     content = content or content_dir()
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name):
         raise ContentError(f"version name {name!r}: use lowercase letters, digits and hyphens")
@@ -210,42 +215,68 @@ def draft(name: str, posting_text: str, title: str | None = None, parent: str | 
     forbidden = [i for i, text in facts.items() if any(r.find(text) for r in rails)]
     misfiled = set(guardrails.employer_work(profile))  # employer work filed as open source fails the check too
     dropped = set(base.get("drop", [])) | set(forbidden) | misfiled  # drops are inherited, so the draft can't use these ids
-    used: list[str] = []  # everything picked so far, across sections
+    top = max((rel.score(i) for i in facts), default=0) or 1
 
-    def pick(section: str, current: list[str], pool: list[str]) -> list[str]:
-        # A sent parent may still name a project the profile has since dropped: it is a record there, not a pick here
-        current = [i for i in current if i not in dropped and i in facts]
-        # The parent's picks first, so ties keep its order; then the rest of the profile.
-        pool = current + [i for i in pool if i not in current and i not in dropped]
-        chosen: list[str] = []
-        for i in rel.order(pool):
-            if len(chosen) == len(current):
-                break
-            # Profiles keep alternate wordings of one fact (short and long, per audience): use one.
-            if any(rel.overlaps(i, j) for j in used + chosen):
-                continue
-            # A project gets its own line or a place in the "Also:" line, never both (resume check fails it).
-            if section == "open_source" and guardrails.named_twice([facts[j] for j in [*chosen, i]]):
-                continue
-            chosen.append(i)
-        used.extend(chosen)
-        if chosen != current:
-            changed[section] = (current, chosen)
-        return chosen
+    def select(cover: Cover | None) -> tuple[dict, dict[str, tuple[list, list]], dict[str, list[str]]]:
+        """The picks by relevance alone (cover None), or with the coverage boost of the posting's terms."""
+        used: list[str] = []  # everything picked so far, across sections
+        picks: dict[str, list[str]] = {}
+        moved: dict[str, tuple[list, list]] = {}
 
-    data["skills"] = pick("skills", base.get("skills", []), list(profile["skills"]))
-    data["roles"] = {}
-    for role in profile["roles"]:
-        current = base["roles"].get(role["id"], [])
-        chosen = pick(f"roles.{role['id']}", current, list(role["bullets"]))
-        if chosen != current:
-            data["roles"][role["id"]] = chosen
+        def pick(section: str, current: list[str], pool: list[str]) -> list[str]:
+            # A sent parent may still name a project the profile has since dropped: it is a record there, not a pick here
+            current = [i for i in current if i not in dropped and i in facts]
+            # The parent's picks first, so ties keep its order; then the rest of the profile.
+            pool = current + [i for i in pool if i not in current and i not in dropped]
+            mean = sum(len(facts[i]) for i in current) / (len(current) or 1)
+            chosen: list[str] = []
+            left = rel.order(pool)
+            while left and len(chosen) < len(current):
+                # Relevance first; a fact that prints terms nothing picked shows yet gains, unless it would
+                # outgrow the lines it competes with (the page budget).
+                def value(i: str) -> float:
+                    gain = cover.boost(i) if cover and len(facts[i]) <= LONG * mean else 0
+                    return rel.score(i) / top + gain
+                i = max(left, key=lambda j: (value(j), -left.index(j))) if cover else left[0]
+                left.remove(i)
+                # Profiles keep alternate wordings of one fact (short and long, per audience): use one.
+                if any(rel.overlaps(i, j) for j in used + chosen):
+                    continue
+                # A project gets its own line or a place in the "Also:" line, never both (resume check fails it).
+                if section == "open_source" and guardrails.named_twice([facts[j] for j in [*chosen, i]]):
+                    continue
+                chosen.append(i)
+                if cover:
+                    cover.take(i)
+            chosen = rel.order(chosen)
+            used.extend(chosen)
+            picks[section] = chosen
+            if chosen != current:
+                moved[section] = (current, chosen)
+            return chosen
+
+        out: dict = {"skills": pick("skills", base.get("skills", []), list(profile["skills"])), "roles": {}}
+        for role in profile["roles"]:
+            current = base["roles"].get(role["id"], [])
+            chosen = pick(f"roles.{role['id']}", current, list(role["bullets"]))
+            if chosen != current:
+                out["roles"][role["id"]] = chosen
+        if base.get("open_source"):
+            out["open_source"] = pick("open_source", base["open_source"], list(profile["open_source"]["items"]))
+        return out, moved, picks
+
+    # What the posting's ATS terms ask for (a tool's reading of it, else a plain one here), and which facts print them.
+    ats_terms = ats_terms if ats_terms is not None else atsterms.extract(posting_text, facts, list(kit_terms.load(content)))
+    cover = Cover(ats_terms, facts, rails)
+    _, _, plain = select(None)
+    out, changed, final = select(cover)
+    data["skills"], data["roles"] = out["skills"], out["roles"]
+    if "open_source" in out:
+        data["open_source"] = out["open_source"]
     if not data["roles"]:
         del data["roles"]
-    if base.get("open_source"):
-        data["open_source"] = pick("open_source", base["open_source"], list(profile["open_source"]["items"]))
     for section in ("skills", "open_source"):
-        if data.get(section) == base.get(section):
+        if section in data and data[section] == base.get(section):
             del data[section]
 
     header = (f"# Drafted by `resume draft` from postings/{name}.md, extending {parent}.\n"
@@ -254,5 +285,16 @@ def draft(name: str, posting_text: str, title: str | None = None, parent: str | 
     path.write_text(header + yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=110), encoding="utf-8")
     # The version's name and title usually name the company, which is never a gap.
     ignore = set(tokens(f"{name.replace('-', ' ')} {title or ''}"))
+    # The coverage figures: the resume's own text with the facts each selection picks (nothing is built or written).
+    after_text = resolve(name, content, added=False).text()
+    flat = lambda picks: {i for ids in picks.values() for i in ids}
+    now, was = flat(final), flat(plain)
+    before_text = after_text
+    for i in now - was:
+        before_text = before_text.replace(facts[i], "")
+    before_text += "\n" + "\n".join(facts[i] for i in was - now)
+    swapped = {s: [i for i in ids if i not in plain.get(s, [])] for s, ids in final.items()}
+    cov = coverage.report(ats_terms, cover, {i: facts[i] for i in now}, facts, before_text, after_text, content,
+                          {s: ids for s, ids in swapped.items() if ids})
     return Draft(name, parent, path, posting_path, data, missing_terms=rel.missing_terms(ignore=ignore),
-                 forbidden=forbidden, changed=changed)
+                 forbidden=forbidden, changed=changed, coverage=cov)

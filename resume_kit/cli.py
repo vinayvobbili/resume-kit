@@ -12,7 +12,22 @@ from pathlib import Path
 
 import yaml
 
-from . import apply, autoterms, cover, draft, facts, folders, gaps, organize, pagefit, score, terms, trace, wording
+from . import (
+    apply,
+    atsterms,
+    autoterms,
+    cover,
+    draft,
+    facts,
+    folders,
+    gaps,
+    organize,
+    pagefit,
+    score,
+    terms,
+    trace,
+    wording,
+)
 from .build import BuildError, build, preview
 from .content import (
     ContentError,
@@ -197,7 +212,9 @@ def cmd_organize(args) -> int:
 
 def cmd_draft(args) -> int:
     text = sys.stdin.read() if args.posting == "-" else Path(args.posting).expanduser().read_text()
-    d = draft.draft(args.name, text, title=args.title, parent=args.parent, output=args.output, force=args.force)
+    ats = atsterms.load(args.terms) if args.terms else None
+    d = draft.draft(args.name, text, title=args.title, parent=args.parent, output=args.output, force=args.force,
+                    ats_terms=ats)
     print(d.summary())  # keywords are judged and added at its build (autoterms.build_fitting): a model takes a while
     return 0
 
@@ -442,6 +459,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--from", dest="parent", help="version to extend (default: the closest one that shows every role, with dates)")
     s.add_argument("--output", help="output file stem")
     s.add_argument("--force", action="store_true", help="overwrite an existing version")
+    s.add_argument("--terms", type=Path, metavar="FILE",
+                   help="the posting's ATS terms as JSON (a list of terms, or `jobwatch ats KEY --format json`'s "
+                        "result); default: read from the posting here")
     s.set_defaults(fn=cmd_draft)
 
     s = sub.add_parser("wording", help="where a version's headline and summary come from, and whether they were "
