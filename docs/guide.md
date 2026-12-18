@@ -83,6 +83,8 @@ resume draft acme-sre posting.md --title "Acme — Senior SRE"   # or: some-comm
 
 The draft extends the existing version that reads most like the posting and keeps its shape (how many skills, bullets and open-source items), so the page target holds. A version that leaves a role off or shows one without dates is never chosen on its own; pass `--from` to extend one anyway. It picks and orders ids by how much of the posting's wording each fact shares, uses only one wording of a fact when the profile keeps several, and never picks a fact that a forbidden guardrail matches (a retired project, say). Nothing is reworded, so the guardrails still hold. The headline and summary are the only free text, and the parent's were often written for another employer's role, so the draft never keeps those: it starts from the closest general version's (one with no `posting:`, such as `base`) and records that in its `wording:` block. It also lists posting terms that no fact mentions: possible gaps, or just different wording.
 
+Two picks go to a model, the same chain that judges keywords, because shared wording gets them wrong: which skill lines the posting calls for (never more than the parent shows, fewer when the rest are about something else) and which bullets open each role (what you own there first). With no model to answer, skill lines go by wording, the latest role opens with the bullet your general version opens it with, and the draft says so.
+
 The draft also reads the posting's ATS terms (must-haves count double) and prefers, for the slots the version already has, a fact whose own words print terms nothing picked shows yet; a fact much longer than the lines it would replace gets no such boost. It then reports the ATS percentage by relevance alone, after this step and with the Key skills line, which picked fact covers each term, and why each other term isn't (no fact prints it, a guardrail marks it a real gap, the page budget, or the line's cap of 8). Only the facts you already have are used. Give your own reading of the posting with `--terms FILE` (a JSON list of terms, or `jobwatch ats KEY --format json`'s result).
 
 ```sh
@@ -92,7 +94,7 @@ resume wording acme-sre --reviewed        # you read them and they fit this job
 resume fit-page acme-sre                  # last page ends in blank space: add the most relevant confirmed facts
 ```
 
-`--set` with `--by MODEL` is for wording a model wrote: every claim must trace to a fact (`resume trace`), the headline must lead with a title you held or already use, and no rank word may appear that no fact or title shows. Your own words (no `--by`) are refused only by a guardrail. A version stays "needs review" until its wording was written for it or you reviewed it; editing the text by hand makes it yours.
+`--set` with `--by MODEL` is for wording a model wrote: every claim must trace to a fact (`resume trace`), the headline must lead with a title you held or already use, no rank word may appear that no fact or title shows, and they must be short enough to read at a glance (a headline of at most 100 characters and three parts, a summary of at most 500). Your own words (no `--by`) are refused only by a guardrail; a long one gets a note. A version stays "needs review" until its wording was written for it or you reviewed it; editing the text by hand makes it yours.
 
 ## Keywords you confirmed
 

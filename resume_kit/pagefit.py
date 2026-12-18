@@ -4,7 +4,7 @@ A build that ends in blank space ("page 2 is 76% full") or spills onto a page pa
 facts again. This does it the way `resume draft` picks them: by how much of the version's posting each fact shares
 (draft.Relevance). Short of a full last page, it adds the most relevant role bullet the version doesn't show yet,
 one at a time, keeping one only when the page still holds, until the last page is full (build.FULL) or nothing more
-fits. Past the target, it takes off the least relevant bullet (never a role's last two) until it fits. Each try is
+fits. Past the target, it takes off the least relevant bullet (never one of a role's first two) until it fits. Each try is
 rendered for real, so a few seconds each; nothing is written until the end, and then only the version's own
 `roles:` lists change. Every line still comes from profile.yaml, never a fact a guardrail forbids, never a second
 wording of a fact already shown. A version already applied with is a record and is left alone.
@@ -64,7 +64,8 @@ def fit_page(name: str, content: Path | None = None, most: int = MOST_TRIES) -> 
         folder, n = Path(tmp), 0
         pages, fill = _trial(spec, roles, profile, folder, n)
         while pages > spec.pages and n < most:  # past the target: the least relevant bullet goes
-            pool = [(rid, i) for rid, ids in roles.items() if len(ids) > KEEP_PER_ROLE for i in ids]
+            # never one of the bullets a role opens with, however few words it shares with the posting
+            pool = [(rid, i) for rid, ids in roles.items() for i in ids[KEEP_PER_ROLE:]]
             if not pool:
                 break
             rid, i = min(pool, key=lambda p: rel.score(p[1]))

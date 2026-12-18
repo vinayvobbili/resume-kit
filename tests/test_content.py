@@ -426,9 +426,11 @@ def test_draft_orders_confirmed_facts_by_relevance(content):
     assert (content / "postings" / "acme-staff.md").read_text().startswith("Staff Detection Engineer")
     # Detection first; the parent's counts are kept.
     assert data["skills"][0] == "detection" and len(data["skills"]) == 4
-    assert data["roles"]["northwind"][0] == "detection_as_code"
+    # With no model the latest role still opens as the general version opens it; relevance orders the rest.
+    northwind, contoso = (r["bullets"] for r in resolve("acme-staff").roles)
+    assert [b.split()[0] for b in northwind[:2]] == ["Designed", "Moved"]  # guardrails, then detection-as-code
     assert data["roles"]["contoso"][0] == "phishing_automation"
-    assert len(data["roles"]["northwind"]) == 5
+    assert len(northwind) == 5 and len(contoso) == 3
     # Every id is from the profile, so the draft resolves and passes the guardrails as is.
     spec = resolve("acme-staff")
     assert facts.check(spec) == []

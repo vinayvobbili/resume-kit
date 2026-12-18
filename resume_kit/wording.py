@@ -35,8 +35,11 @@ from .content import ContentError, _read, content_dir, list_versions, load_profi
 
 KEY = "wording"
 SOURCES = ("general", "model", "person", "inherited")
-HEADLINE_MAX = 160
-SUMMARY_MAX = 1100
+# What keeps the top of the page readable (10 pt across 7.5 inches). Wording a model wrote is held to these; a
+# person's own gets a note.
+HEADLINE_MAX = 100   # characters: one line, with room for capitals
+HEADLINE_PARTS = 3   # the title and two focus areas
+SUMMARY_MAX = 500    # characters: about four lines
 # Words that claim a rank or a title. A written headline or summary may use one only when a fact or a title shows it.
 SENIORITY = ("staff", "principal", "senior", "lead", "head", "director", "vp", "chief", "manager", "architect",
              "distinguished", "fellow", "executive", "founder", "cto", "ciso")
@@ -144,24 +147,34 @@ def _profile_text(content: Path) -> str:
     return " ".join(text for _, text in trace._strings(load_profile(content), "")).lower()
 
 
+def too_long(headline: str, summary: str) -> list[str]:
+    """What makes the top of the page busy: a headline past one line or three parts, a summary past four lines."""
+    out = []
+    if len(headline) > HEADLINE_MAX:
+        out.append(f"the headline is {len(headline)} characters and would wrap; keep it under {HEADLINE_MAX}")
+    if (n := len([p for p in _PARTS.split(headline) if p])) > HEADLINE_PARTS:
+        out.append(f"the headline has {n} parts; keep it to {HEADLINE_PARTS} (the title and "
+                   f"{HEADLINE_PARTS - 1} focus areas)")
+    if len(summary) > SUMMARY_MAX:
+        out.append(f"the summary is {len(summary)} characters, over about four lines; keep it under {SUMMARY_MAX}")
+    return out
+
+
 def fit(name: str, headline: str, summary: str, content: Path | None = None, strict: bool = True) -> tuple[list, list]:
     """(problems, notes) of a proposed headline and summary for a version. Problems: what a fact guardrail forbids
-    (or misses) that the current wording didn't, an empty or overlong text, and with `strict` (wording a model wrote)
-    a claim no fact backs, a rank word no fact or title shows, or a headline that leads with a title the person never
-    held or used (see `titles`). Without `strict` (the person's own words) those come back as notes to look at."""
+    (or misses) that the current wording didn't, an empty text, and with `strict` (wording a model wrote) a headline
+    or summary too long for the page (too_long), a claim no fact backs, a rank word no fact or title shows, or a
+    headline that leads with a title the person never held or used (see `titles`). Without `strict` (the person's own
+    words) those come back as notes to look at."""
     content = content or content_dir()
     headline, summary = " ".join(str(headline or "").split()), " ".join(str(summary or "").split())
     problems: list[str] = []
     if not headline or not summary:
         return ["both a headline and a summary are needed"], []
-    if len(headline) > HEADLINE_MAX:
-        problems.append(f"the headline is {len(headline)} characters; keep it under {HEADLINE_MAX}")
-    if len(summary) > SUMMARY_MAX:
-        problems.append(f"the summary is {len(summary)} characters; keep it under {SUMMARY_MAX}")
     spec = resolve(name, content)
     before = set(facts.check(spec, content))
     problems += [p for p in facts.check(_with(spec, headline, summary), content) if p not in before]
-    notes: list[str] = []
+    notes: list[str] = too_long(headline, summary)
     allowed = titles(content)
     lead = _PARTS.split(headline)[0].strip()
     if lead.lower() not in {t.lower() for t in allowed}:

@@ -99,11 +99,12 @@ def _claude(system: str, user: str, entry: str, credit: str, content: Path, time
     return text, spent
 
 
-def complete(system: str, user: str, content: Path) -> tuple[str, str]:
-    """(the first answer from the chain, which entry gave it). NoModel, saying why each failed, when none answers."""
+def complete(system: str, user: str, content: Path, budget: float = BUDGET) -> tuple[str, str]:
+    """(the first answer from the chain, which entry gave it). NoModel, saying why each failed, when none answers.
+    `budget`: the seconds the whole chain may take."""
     entries, credit, left = chain(content)
     failed = [f"{e}: {why}" for e, why in left.items()]
-    end = time.monotonic() + BUDGET
+    end = time.monotonic() + budget
     for entry in entries:
         entry = score.split_until(entry)[0] if score._split(entry)[0] != "claude" else entry
         name, model = score._split(entry)

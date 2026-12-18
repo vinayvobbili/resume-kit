@@ -112,9 +112,12 @@ def draft_version(name: str, posting_text: str, title: str | None = None, parent
     """Draft a tailored version for a job posting: saves the posting, extends the closest existing version
     (or `parent`; versions that leave a role off or undated are only extended when named), and picks and
     orders skill, bullet and open-source ids by relevance to the posting, keeping the parent's counts so the
-    page target holds. Ids a forbidden guardrail matches are never picked. Headline and summary start as a
-    general version's (one written for no posting), never another job's: `wording` says whose they are.
-    Rewrite them from confirmed facts only, then check_facts, build_version and score_version."""
+    page target holds. A model, when one answers, keeps only the skill lines the posting calls for and puts
+    each role's ownership bullets first. Ids a forbidden guardrail matches are never picked. Headline and
+    summary start as a general version's (one written for no posting), never another job's: `wording` says
+    whose they are. Rewrite them from confirmed facts only, short (a headline of one line: title and two
+    focus areas; a summary of about four lines, under 500 characters), then check_facts, build_version and
+    score_version."""
     d = draft.draft(name, posting_text, title=title, parent=parent, force=force)
     # confirmed keywords the posting asks for are judged and added at build_version (added_keywords there)
     return {"version": name, "file": str(d.path), "extends": d.parent, "posting": str(d.posting),

@@ -77,9 +77,10 @@ class Report:
 
 
 def report(terms: list[Term], cover: Cover, picked: dict[str, str], pool: dict[str, str], before_text: str,
-           after_text: str, content, swapped: dict[str, list[str]]) -> Report:
+           after_text: str, content, swapped: dict[str, list[str]], left_out: set[str] = frozenset()) -> Report:
     """Which picked fact covers each term, why each other term isn't, and the three coverage figures. `picked`:
-    id -> text of every fact on the draft; `pool`: every fact; the texts are the resume's before and after."""
+    id -> text of every fact on the draft; `pool`: every fact; the texts are the resume's before and after;
+    `left_out`: skill lines judged not to belong on this posting's resume."""
     covered = {t.term: [i for i, text in picked.items() if prints(text, t)] for t in cover.terms}
     covered = {t: ids for t, ids in covered.items() if ids}
     rest = [t for t in cover.terms if t.term not in covered]
@@ -95,7 +96,9 @@ def report(terms: list[Term], cover: Cover, picked: dict[str, str], pool: dict[s
         if t in confirmed:
             uncovered[t.term] = f"cap reached: the {kit_terms.LABEL} line holds {kit_terms.CAP} (must-haves excepted)"
         elif ids := [i for i, text in pool.items() if prints(text, t)]:
-            uncovered[t.term] = f"not picked: {ids[0]} prints it, but the page budget has no room"
+            why = ("its skill line was judged off this posting" if all(i in left_out for i in ids)
+                   else "the page budget has no room")
+            uncovered[t.term] = f"not picked: {ids[0]} prints it, but {why}"
         else:
             uncovered[t.term] = "no fact prints it"
     with_line = f"{after_text}\n{kit_terms.line(line)}"

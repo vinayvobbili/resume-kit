@@ -1,12 +1,16 @@
 """Draft a tailored version from a job posting: confirmed facts only, ordered by relevance.
 
 The draft extends the existing version that reads most like the posting and keeps its
-shape (how many skills, bullets per role, and open-source items it shows, so the page
-count holds), then picks and orders ids by how much of the posting's wording each fact
-shares. Nothing is written or reworded: every line still comes from profile.yaml, so the
-guardrails hold. The headline and summary are never the parent's when the parent was written
-for another posting: they start as the closest general version's (one written for no posting,
-such as base), recorded in the draft's `wording:` block, until they are tailored (wording.py).
+shape (how many bullets per role and open-source items it shows, so the page count holds),
+then picks and orders ids by how much of the posting's wording each fact shares. Two picks
+shared wording gets wrong are a model's (draftjudge.py): which skill lines the posting calls
+for (no more than the parent shows, fewer when the rest are about something else) and which
+bullets open each role. With no model, the skill lines go by wording too and the latest role
+opens with the bullet a general version opens it with. Nothing is written or reworded: every line
+still comes from profile.yaml, so the guardrails hold. The headline and summary are never the
+parent's when the parent was written for another posting: they start as the closest general
+version's (one written for no posting, such as base), recorded in the draft's `wording:`
+block, until they are tailored (wording.py).
 """
 
 from __future__ import annotations
@@ -19,7 +23,7 @@ from pathlib import Path
 
 import yaml
 
-from . import atsterms, coverage, wording
+from . import atsterms, coverage, draftjudge, wording
 from . import facts as guardrails
 from . import terms as kit_terms
 from .build import NAME_MAX
@@ -106,6 +110,7 @@ class Draft:
     forbidden: list[str] = field(default_factory=list)  # profile ids a guardrail rules out
     changed: dict[str, tuple[list, list]] = field(default_factory=dict)  # section -> (parent's, draft's)
     coverage: coverage.Report | None = None  # which picked facts print the posting's ATS terms, and what is left
+    judged: str = ""  # who picked the skill lines and the opening bullets, or why shared wording did
 
     def summary(self) -> str:
         out = [f"Drafted {self.path} (extends {self.parent}); posting saved to {self.posting}"]
@@ -115,6 +120,8 @@ class Draft:
             note = "reordered" if not (added or dropped) else ", ".join(
                 p for p in (f"added {added}" if added else "", f"dropped {dropped}" if dropped else "") if p)
             out.append(f"  {section}: {note}")
+        if self.judged:
+            out.append(f"  skill lines and opening bullets: {self.judged}")
         if self.forbidden:
             out.append(f"  never picked, a guardrail forbids: {', '.join(self.forbidden)}")
         out.append(f"  headline and summary: {wording.state(self.name, self.path.parent.parent)['why']} "
@@ -216,6 +223,7 @@ def draft(name: str, posting_text: str, title: str | None = None, parent: str | 
     misfiled = set(guardrails.employer_work(profile))  # employer work filed as open source fails the check too
     dropped = set(base.get("drop", [])) | set(forbidden) | misfiled  # drops are inherited, so the draft can't use these ids
     top = max((rel.score(i) for i in facts), default=0) or 1
+    skill_pick, leads, judged = _judged(posting_text, profile, base, dropped, general, content, rel)
 
     def select(cover: Cover | None) -> tuple[dict, dict[str, tuple[list, list]], dict[str, list[str]]]:
         """The picks by relevance alone (cover None), or with the coverage boost of the posting's terms."""
@@ -223,24 +231,32 @@ def draft(name: str, posting_text: str, title: str | None = None, parent: str | 
         picks: dict[str, list[str]] = {}
         moved: dict[str, tuple[list, list]] = {}
 
-        def pick(section: str, current: list[str], pool: list[str]) -> list[str]:
+        def pick(section: str, current: list[str], pool: list[str], first: list[str] = (),
+                 only: bool = False) -> list[str]:
+            """`first`: ids that take the top places, in their order; `only`: nothing but those is picked."""
             # A sent parent may still name a project the profile has since dropped: it is a record there, not a pick here
             current = [i for i in current if i not in dropped and i in facts]
             # The parent's picks first, so ties keep its order; then the rest of the profile.
             pool = current + [i for i in pool if i not in current and i not in dropped]
+            first = [i for i in first if i in pool]
             mean = sum(len(facts[i]) for i in current) / (len(current) or 1)
             chosen: list[str] = []
-            left = rel.order(pool)
-            while left and len(chosen) < len(current):
+            ahead = list(first)
+            left = [] if only else rel.order([i for i in pool if i not in first])
+            while (ahead or left) and len(chosen) < len(current):
                 # Relevance first; a fact that prints terms nothing picked shows yet gains, unless it would
                 # outgrow the lines it competes with (the page budget).
                 def value(i: str) -> float:
                     gain = cover.boost(i) if cover and len(facts[i]) <= LONG * mean else 0
                     return rel.score(i) / top + gain
-                i = max(left, key=lambda j: (value(j), -left.index(j))) if cover else left[0]
-                left.remove(i)
-                # Profiles keep alternate wordings of one fact (short and long, per audience): use one.
-                if any(rel.overlaps(i, j) for j in used + chosen):
+                if ahead:
+                    i = ahead.pop(0)
+                else:
+                    i = max(left, key=lambda j: (value(j), -left.index(j))) if cover else left[0]
+                    left.remove(i)
+                # Profiles keep alternate wordings of one fact (short and long, per audience): use one. A role's
+                # opening bullet isn't dropped because a skill line says the same.
+                if any(rel.overlaps(i, j) for j in (chosen if i in first else used + chosen)):
                     continue
                 # A project gets its own line or a place in the "Also:" line, never both (resume check fails it).
                 if section == "open_source" and guardrails.named_twice([facts[j] for j in [*chosen, i]]):
@@ -248,17 +264,18 @@ def draft(name: str, posting_text: str, title: str | None = None, parent: str | 
                 chosen.append(i)
                 if cover:
                     cover.take(i)
-            chosen = rel.order(chosen)
+            chosen = [i for i in first if i in chosen] + rel.order([i for i in chosen if i not in first])
             used.extend(chosen)
             picks[section] = chosen
             if chosen != current:
                 moved[section] = (current, chosen)
             return chosen
 
-        out: dict = {"skills": pick("skills", base.get("skills", []), list(profile["skills"])), "roles": {}}
+        skills = pick("skills", base.get("skills", []), list(profile["skills"]), skill_pick, only=bool(skill_pick))
+        out: dict = {"skills": skills, "roles": {}}
         for role in profile["roles"]:
             current = base["roles"].get(role["id"], [])
-            chosen = pick(f"roles.{role['id']}", current, list(role["bullets"]))
+            chosen = pick(f"roles.{role['id']}", current, list(role["bullets"]), leads.get(role["id"], []))
             if chosen != current:
                 out["roles"][role["id"]] = chosen
         if base.get("open_source"):
@@ -294,7 +311,31 @@ def draft(name: str, posting_text: str, title: str | None = None, parent: str | 
         before_text = before_text.replace(facts[i], "")
     before_text += "\n" + "\n".join(facts[i] for i in was - now)
     swapped = {s: [i for i in ids if i not in plain.get(s, [])] for s, ids in final.items()}
+    left_out = set(profile["skills"]) - set(skill_pick) if skill_pick else set()
     cov = coverage.report(ats_terms, cover, {i: facts[i] for i in now}, facts, before_text, after_text, content,
-                          {s: ids for s, ids in swapped.items() if ids})
+                          {s: ids for s, ids in swapped.items() if ids}, left_out)
     return Draft(name, parent, path, posting_path, data, missing_terms=rel.missing_terms(ignore=ignore),
-                 forbidden=forbidden, changed=changed, coverage=cov)
+                 forbidden=forbidden, changed=changed, coverage=cov, judged=judged)
+
+
+MIN_SKILLS = 3  # a model that names fewer lines is topped up by shared wording: a skills section of one reads as broken
+
+
+def _judged(posting: str, profile: dict, base: dict, dropped: set[str], general: str | None, content: Path,
+            rel: Relevance) -> tuple[list[str], dict[str, list[str]], str]:
+    """(the skill lines to show, in order, or [] to go by wording; {role id: its opening bullets}; who decided)."""
+    skills = {i: str(t) for i, t in profile["skills"].items() if i not in dropped}
+    roles = {r["id"]: {"title": r["title"], "bullets": {i: str(t) for i, t in r["bullets"].items() if i not in dropped}}
+             for r in profile["roles"] if len(base["roles"].get(r["id"], [])) > 1}
+    # With no model: the latest role opens as the closest general version (the person's own order) opens it.
+    opens = raw_version(general, content)["roles"] if general else {}
+    latest = profile["roles"][0]["id"]
+    leads = {latest: opens.get(latest, [])[:1]}
+    got, why = draftjudge.judge(posting, skills, roles, content)
+    if got is None:
+        return [], leads, f"picked by shared wording, check them: {why}"
+    picked = list(got.skills)
+    if picked:
+        floor = min(MIN_SKILLS, len(base.get("skills", [])))
+        picked += [i for i in rel.order(list(skills)) if i not in picked][:max(0, floor - len(picked))]
+    return picked, {**leads, **got.lead}, f"judged by {got.by}"
