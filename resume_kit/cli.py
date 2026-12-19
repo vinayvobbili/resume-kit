@@ -26,6 +26,7 @@ from . import (
     score,
     terms,
     trace,
+    verify,
     wording,
 )
 from .build import BuildError, build, preview
@@ -279,6 +280,12 @@ def cmd_fit_page(args) -> int:
     return 0 if got["pages"] <= got["target"] else 1
 
 
+def cmd_verify(args) -> int:
+    got = verify.verify(args.version, fix=args.fix, pdf=Path(args.pdf) if args.pdf else None, model=not args.no_model)
+    print(json.dumps(got, indent=2, ensure_ascii=False) if args.json else verify.to_text(got))
+    return 0
+
+
 def cmd_score(args) -> int:
     data = score.score(args.version, [Path(p) for p in args.postings], backend=args.backend, context=args.context)
     print(json.dumps(data, indent=2, ensure_ascii=False) if args.json else score.to_text(data, brief=args.brief),
@@ -486,6 +493,16 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--most", type=int, default=pagefit.MOST_TRIES, help="most renders to try (a few seconds each)")
     s.add_argument("--json", action="store_true")
     s.set_defaults(fn=cmd_fit_page)
+
+    s = sub.add_parser("verify", help="check a built version as a careful reader would: overstated claims, one fact "
+                       "twice, a buried bullet, a repeated phrase, an unbacked Key skills term, page fill, certifications")
+    s.add_argument("version")
+    s.add_argument("--fix", action="store_true", help="put right what can be, in the version's own file (then build "
+                   "it again)")
+    s.add_argument("--pdf", help="the built PDF, to measure its pages and fill")
+    s.add_argument("--no-model", action="store_true", help="only the checks that need no model")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_verify)
 
     s = sub.add_parser("score", help="score a version against job postings with shortlist-ai")
     s.add_argument("version")

@@ -39,10 +39,12 @@ def usage(raw: dict) -> dict[str, int]:
             "cache_read_tokens": int(raw.get("cache_read_input_tokens") or 0)}
 
 
-def complete(system: str, user: str, model: str, content: Path, timeout: float) -> tuple[str, dict[str, int]]:
-    """(the answer's text, its token usage). ClaudeFailed for anything but an answer."""
-    body = {"model": model, "max_tokens": MAX_TOKENS, "system": system,
-            "messages": [{"role": "user", "content": user}]}
+def complete(system: str, user: str, model: str, content: Path, timeout: float,
+             effort: str = "", most: int = MAX_TOKENS) -> tuple[str, dict[str, int]]:
+    """(the answer's text, its token usage). ClaudeFailed for anything but an answer. `effort`: low, medium, high or
+    max, sent as output_config.effort; "" sends none (the API's default). `most`: the answer's most tokens."""
+    body = {"model": model, "max_tokens": most, "system": system,
+            "messages": [{"role": "user", "content": user}], **({"output_config": {"effort": effort}} if effort else {})}
     req = urllib.request.Request(URL, json.dumps(body).encode(), _headers(content))
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:

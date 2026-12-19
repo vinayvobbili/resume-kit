@@ -21,7 +21,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from . import claudeapi, score
+from . import calllog, claudeapi, score
 
 TIMEOUT = 90  # seconds per model
 BUDGET = 150  # seconds for the whole chain: a build waits on it (jobwatch gives a build 300)
@@ -85,25 +85,48 @@ def chain(content: Path) -> tuple[list[str], str, dict[str, str]]:
     for e in entries:
         if score._split(e)[0] == "claude" and not score.credit_open(e):
             left[e] = left.get(e) or score.skip_reason(e)
-    entries = [e for e in entries if e not in left]
-    return sorted(entries, key=lambda e: not score.credit_open(e)), credit, left
+    entries = sorted([e for e in entries if e not in left], key=lambda e: not score.credit_open(e))
+    return first(entries, os.environ.get(calllog.FIRST_ENV, "")), credit, left
 
 
-def _claude(system: str, user: str, entry: str, credit: str, content: Path, timeout: float) -> tuple[str, str]:
+def first(entries: list[str], wanted: str) -> list[str]:
+    """The entries with the one a tool asked for ($RESUME_KIT_MODEL: "claude", "agy:<model>" or "local") moved to the
+    front; as they were when none matches (a claude credit that isn't open is never added)."""
+    name, _, model = wanted.strip().partition(":")
+    hit = next((e for e in entries if score._split(e)[0] == name and (not model or score._split(e)[1] == model)), None)
+    return [hit, *[e for e in entries if e != hit]] if hit else entries
+
+
+def _claude(system: str, user: str, entry: str, credit: str, content: Path, timeout: float,
+            what: str = "", most: int = claudeapi.MAX_TOKENS) -> tuple[str, str]:
     """(Claude's answer, a line on what it spent when it is the monthly credit jobwatch counts, else "")."""
+    model = score._split(entry)[1] or ""
     try:
-        text, used = claudeapi.complete(system, user, score._split(entry)[1] or "", content, timeout)
+        text, used = claudeapi.complete(system, user, model, content, timeout, effort=calllog.effort(), most=most)
     except claudeapi.ClaudeFailed as e:
         raise NoModel(str(e)) from None
+    calllog.note(what, "claude", model, effort=calllog.effort() or "default", usage=used)
     spent = score._count(content, credit, score.split_until(entry)[0], {"usage": used}) if credit else ""
     return text, spent
 
 
-def complete(system: str, user: str, content: Path, budget: float = BUDGET) -> tuple[str, str]:
+def _effort(name: str, model: str | None) -> str:
+    """The effort a call ran at, as far as it is known: agy's model id carries it ("...-high"), local has none."""
+    if name == "agy":
+        tail = (model or "").rsplit("-", 1)[-1]
+        return f"{tail} (in the model id)" if tail in calllog.EFFORTS else "the model's own"
+    return "none" if name == "local" else ""
+
+
+def complete(system: str, user: str, content: Path, budget: float = BUDGET, what: str = "",
+             most: int = claudeapi.MAX_TOKENS) -> tuple[str, str]:
     """(the first answer from the chain, which entry gave it). NoModel, saying why each failed, when none answers.
-    `budget`: the seconds the whole chain may take."""
+    `budget`: the seconds the whole chain may take. `what`: the step, for the call log (calllog.py). `most`: the
+    answer's most tokens, where the route takes a limit (the Claude API)."""
     entries, credit, left = chain(content)
     failed = [f"{e}: {why}" for e, why in left.items()]
+    for e, why in left.items():
+        calllog.note(what, score._split(e)[0], score._split(e)[1] or "", failed=f"not used: {why}")
     end = time.monotonic() + budget
     for entry in entries:
         entry = score.split_until(entry)[0] if score._split(entry)[0] != "claude" else entry
@@ -114,7 +137,7 @@ def complete(system: str, user: str, content: Path, budget: float = BUDGET) -> t
             break
         try:
             if name == "claude":
-                text, spent = _claude(system, user, entry, credit, content, wait)
+                text, spent = _claude(system, user, entry, credit, content, wait, what, most)
                 entry += f" ({spent})" if spent else ""
             elif name == "agy":
                 text = _agy(f"{system}\n\n{user}", model, timeout=wait)
@@ -125,7 +148,10 @@ def complete(system: str, user: str, content: Path, budget: float = BUDGET) -> t
                 continue
         except NoModel as e:
             failed.append(f"{entry}: {e}")
+            calllog.note(what, name, model or "", failed=str(e)[:200])
             continue
+        if name != "claude":
+            calllog.note(what, name, model or "", effort=_effort(name, model))
         if text.strip():
             return text, entry
         failed.append(f"{entry}: answered with nothing")

@@ -40,7 +40,7 @@ def made(content, tmp_path, monkeypatch):
 def stand_in(monkeypatch, reply: dict) -> list[str]:
     asked: list[str] = []
 
-    def complete(system, user, content, budget=0):
+    def complete(system, user, content, budget=0, **_kw):
         asked.append(user)
         return json.dumps(reply), "fake:model"
     monkeypatch.setattr(llm, "complete", complete)
@@ -58,6 +58,16 @@ def test_a_draft_keeps_only_the_judged_skill_lines_and_opens_with_the_judged_bul
     assert "judged by fake:model" in d.summary()
     draft.draft("globex", POSTING, parent="base", force=True)
     assert len(asked) == 1  # kept by the text it was given
+
+
+def test_the_model_orders_every_slot_and_one_fact_is_shown_once(made, monkeypatch):
+    # 12/18: the model picked only a role's first three bullets; wording filled the rest, and a keyword-printing
+    # bullet pushed the posting's main work off the page, next to a second wording of a bullet already shown
+    stand_in(monkeypatch, {"skills": ["s_ai"], "lead": {"initech": ["b_demo", "b_lead", "b_collab"]},
+                           "same": [["b_lead", "b_collab"]]})
+    draft.draft("globex", POSTING, parent="base")
+    shown = [b.split()[0] for b in resolve("globex").roles[0]["bullets"]]
+    assert shown == ["Run", "Own"]
 
 
 def test_with_no_model_a_role_still_opens_as_the_general_version_opens_it(made):

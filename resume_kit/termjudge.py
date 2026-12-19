@@ -23,7 +23,9 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import boilerplate, llm, score, termlimits, terms
+from . import boilerplate, calllog, llm, score, termlimits, terms
+
+WHAT = "Key skills keywords"  # the step, in the call log
 from .content import content_dir, load_profile
 from .termlimits import named
 
@@ -95,11 +97,12 @@ def _ask(posting: str, asked: list[str], known: dict[str, dict], profile: dict,
     key = hashlib.sha256(f"{SYSTEM}\n{user}".encode()).hexdigest()[:24]
     try:
         kept = json.loads(_cache(key).read_text(encoding="utf-8"))
+        calllog.cached(WHAT, kept["by"])
         return kept["terms"], kept["by"]
     except (OSError, ValueError, KeyError, TypeError):
         pass
     try:
-        reply, by = llm.complete(SYSTEM, user, content)
+        reply, by = llm.complete(SYSTEM, user, content, what=WHAT)
     except llm.NoModel as e:
         return None, f"no model answered ({e})"
     if (out := _read(reply, asked)) is None:

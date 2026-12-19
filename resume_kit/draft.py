@@ -5,7 +5,8 @@ shape (how many bullets per role and open-source items it shows, so the page cou
 then picks and orders ids by how much of the posting's wording each fact shares. Two picks
 shared wording gets wrong are a model's (draftjudge.py): which skill lines the posting calls
 for (no more than the parent shows, fewer when the rest are about something else) and which
-bullets open each role. With no model, the skill lines go by wording too and the latest role
+bullets fill each role's slots, in order, never two that state one fact; the keyword coverage
+step only fills slots the model left. With no model, the skill lines go by wording too and the latest role
 opens with the bullet a general version opens it with. Nothing is written or reworded: every line
 still comes from profile.yaml, so the guardrails hold. The headline and summary are never the
 parent's when the parent was written for another posting: they start as the closest general
@@ -223,7 +224,11 @@ def draft(name: str, posting_text: str, title: str | None = None, parent: str | 
     misfiled = set(guardrails.employer_work(profile))  # employer work filed as open source fails the check too
     dropped = set(base.get("drop", [])) | set(forbidden) | misfiled  # drops are inherited, so the draft can't use these ids
     top = max((rel.score(i) for i in facts), default=0) or 1
-    skill_pick, leads, judged = _judged(posting_text, profile, base, dropped, general, content, rel)
+    skill_pick, leads, same, judged = _judged(posting_text, profile, base, dropped, general, content, rel)
+
+    def alike(i: str, j: str) -> bool:
+        """Two wordings of one fact: by shared words, or a model said so."""
+        return rel.overlaps(i, j) or any(i in p and j in p for p in same)
 
     def select(cover: Cover | None) -> tuple[dict, dict[str, tuple[list, list]], dict[str, list[str]]]:
         """The picks by relevance alone (cover None), or with the coverage boost of the posting's terms."""
@@ -256,7 +261,7 @@ def draft(name: str, posting_text: str, title: str | None = None, parent: str | 
                     left.remove(i)
                 # Profiles keep alternate wordings of one fact (short and long, per audience): use one. A role's
                 # opening bullet isn't dropped because a skill line says the same.
-                if any(rel.overlaps(i, j) for j in (chosen if i in first else used + chosen)):
+                if any(alike(i, j) for j in (chosen if i in first else used + chosen)):
                     continue
                 # A project gets its own line or a place in the "Also:" line, never both (resume check fails it).
                 if section == "open_source" and guardrails.named_twice([facts[j] for j in [*chosen, i]]):
@@ -322,10 +327,12 @@ MIN_SKILLS = 3  # a model that names fewer lines is topped up by shared wording:
 
 
 def _judged(posting: str, profile: dict, base: dict, dropped: set[str], general: str | None, content: Path,
-            rel: Relevance) -> tuple[list[str], dict[str, list[str]], str]:
-    """(the skill lines to show, in order, or [] to go by wording; {role id: its opening bullets}; who decided)."""
+            rel: Relevance) -> tuple[list[str], dict[str, list[str]], list[list[str]], str]:
+    """(the skill lines to show, in order, or [] to go by wording; {role id: the bullets it shows, in order, or its
+    opening one with no model}; pairs of ids that state one fact; who decided)."""
     skills = {i: str(t) for i, t in profile["skills"].items() if i not in dropped}
-    roles = {r["id"]: {"title": r["title"], "bullets": {i: str(t) for i, t in r["bullets"].items() if i not in dropped}}
+    roles = {r["id"]: {"title": r["title"], "slots": len(base["roles"][r["id"]]),
+                       "bullets": {i: str(t) for i, t in r["bullets"].items() if i not in dropped}}
              for r in profile["roles"] if len(base["roles"].get(r["id"], [])) > 1}
     # With no model: the latest role opens as the closest general version (the person's own order) opens it.
     opens = raw_version(general, content)["roles"] if general else {}
@@ -333,9 +340,9 @@ def _judged(posting: str, profile: dict, base: dict, dropped: set[str], general:
     leads = {latest: opens.get(latest, [])[:1]}
     got, why = draftjudge.judge(posting, skills, roles, content)
     if got is None:
-        return [], leads, f"picked by shared wording, check them: {why}"
+        return [], leads, [], f"picked by shared wording, check them: {why}"
     picked = list(got.skills)
     if picked:
         floor = min(MIN_SKILLS, len(base.get("skills", [])))
         picked += [i for i in rel.order(list(skills)) if i not in picked][:max(0, floor - len(picked))]
-    return picked, {**leads, **got.lead}, f"judged by {got.by}"
+    return picked, {**leads, **got.lead}, got.same, f"judged by {got.by}"

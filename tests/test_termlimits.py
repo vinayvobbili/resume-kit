@@ -59,7 +59,7 @@ def test_the_model_is_given_the_words_and_judges_the_limit(content, monkeypatch,
     monkeypatch.setattr(score, "CACHE", tmp_path / "cache")
     seen = {}
 
-    def complete(system, user, content_):
+    def complete(system, user, content_, **_kw):
         seen.update(json.loads(user.split("\n\n<posting>", 1)[0]))
         rows = [{"term": t, "asked": True, "limit": "personal project" if t == "Erlang" else ""}
                 for t in seen["keywords"]]

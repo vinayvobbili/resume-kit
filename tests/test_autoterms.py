@@ -34,7 +34,7 @@ def model(monkeypatch, tmp_path):
     monkeypatch.setattr(score, "CACHE", tmp_path / "cache")
     said = {"verdict": {}, "asked": []}
 
-    def complete(system, user, content):
+    def complete(system, user, content, **_kw):
         asked = json.loads(user.split("\n\n<posting>", 1)[0])["keywords"]
         said["asked"].append(asked)
         rows = [{"term": t, "asked": t in said["verdict"], "must": said["verdict"].get(t, False)} for t in asked]
