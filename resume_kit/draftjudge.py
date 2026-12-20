@@ -25,7 +25,8 @@ from . import boilerplate, calllog, llm, score
 
 WHAT = "Bullet and skill picks"  # the step, in the call log
 POSTING_CHARS = 14000
-BUDGET = 40  # seconds: a tool waits on `resume draft` (jobwatch up to a minute in older versions)
+BUDGET = 90  # seconds: a tool waits on `resume draft` (jobwatch up to two minutes)
+MOST = 6000  # answer tokens, thinking included: 2000 cut the reply off, and wording picked the lines instead
 SYSTEM = """You pick which facts of a resume fit one job posting. You write nothing: you only name ids from the lists \
 given.
 
@@ -128,7 +129,7 @@ def judge(posting: str, skills: dict[str, str], roles: dict[str, dict], content:
     except (OSError, ValueError, KeyError, TypeError):
         pass
     try:
-        reply, by = llm.complete(SYSTEM, user, content, budget=BUDGET, what=WHAT)
+        reply, by = llm.complete(SYSTEM, user, content, budget=BUDGET, what=WHAT, most=MOST)
     except llm.NoModel as e:
         return None, f"no model answered ({e})"
     if (out := _read(reply, skills, roles)) is None:

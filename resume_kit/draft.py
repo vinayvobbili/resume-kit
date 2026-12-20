@@ -16,6 +16,8 @@ block, until they are tailored (wording.py).
 
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 import re
 from collections import Counter
@@ -24,7 +26,7 @@ from pathlib import Path
 
 import yaml
 
-from . import atsterms, coverage, draftjudge, opensource, wording
+from . import atsterms, callbook, coverage, draftjudge, opensource, wording
 from . import facts as guardrails
 from . import terms as kit_terms
 from .build import NAME_MAX
@@ -191,7 +193,8 @@ def draft(name: str, posting_text: str, title: str | None = None, parent: str | 
     rel = Relevance(posting_text, facts)
 
     versions = [v for v in list_versions(content) if v != name]
-    if parent is None:
+
+    def closest() -> str:
         if not versions:
             raise ContentError("no versions to extend; create variants/base.yaml first")
         post = Counter(tokens(posting_text))
@@ -206,10 +209,20 @@ def draft(name: str, posting_text: str, title: str | None = None, parent: str | 
             raw = raw_version(v, content)
             return not (role_ids & set(raw["drop"]) or raw["undated"] or raw.get("undated_education")
                         or raw.get("hide_contact") or raw.get("replace_contact"))
-        parent = max([v for v in versions if full_history(v)] or versions, key=closeness)
-    elif parent not in versions:
-        raise ContentError(f"unknown version {parent!r}")
-    base = raw_version(parent, content)
+        return max([v for v in versions if full_history(v)] or versions, key=closeness)
+
+    def extended() -> dict:
+        if parent is not None and parent not in versions:
+            raise ContentError(f"unknown version {parent!r}")
+        chosen = parent or closest()
+        raw = raw_version(chosen, content)
+        return {"parent": chosen, "base": {k: raw[k] for k in ("skills", "roles", "open_source", "drop") if k in raw}}
+
+    # In a call book (a batch run) the draft is run again once its picks are answered, and other jobs' drafts may have
+    # been written meanwhile: a parent picked again could change the picks request, to be paid for again.
+    asked = hashlib.sha256(json.dumps([name, parent, posting_text, draftjudge.note_block()]).encode()).hexdigest()[:24]
+    start = callbook.kept(f"draft-{asked}", extended)
+    parent, base = start["parent"], start["base"]
 
     changed: dict[str, tuple[list, list]] = {}
     data: dict = {"extends": parent, "title": title or name, "output": output or _output(profile["name"], name, title or "")}

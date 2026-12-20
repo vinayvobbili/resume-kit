@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed
+
+- `resume draft`'s model picks were often cut off at 2000 answer tokens, so shared wording picked the skill lines and bullets instead: the answer now has room for 6000.
+- A draft run again after a batch answered it (`RESUME_KIT_CALL_BOOK`) keeps the version it first chose to extend, so another draft written meanwhile no longer makes it ask (and pay for) its picks again.
+
 ### Added
 
 - `open_source.links` in `profile.yaml` makes words of the open-source lines and heading clickable in the .docx and PDF (the text stays plain everywhere else), and `open_source.upstream` adds an "upstream contributions" ending to the heading only on a resume that shows such an item; `resume draft` says when it leaves them all off.

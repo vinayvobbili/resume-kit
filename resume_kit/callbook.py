@@ -44,14 +44,35 @@ def answer(params: dict) -> tuple[str, dict[str, int]] | None:
                                         ("input_tokens", "output_tokens", "cache_write_tokens", "cache_read_tokens")}
 
 
+def kept(name: str, make):
+    """make()'s answer (plain data), kept in the book so a run repeated after its batch builds the very same request:
+    for a choice that reads what may have changed meanwhile (other jobs of the batch writing their versions). The
+    tool clears the book's `kept` when it starts a job anew. With no book, just make()."""
+    book = folder()
+    if not book:
+        return make()
+    path = book / "kept" / f"{name}.json"
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        pass
+    value = make()
+    _write(path, value)
+    return value
+
+
+def _write(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=path.name + ".", suffix=".new", dir=path.parent)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
 def defer(params: dict) -> None:
     """Write the request to the book's asks and end the run for the batch to answer it."""
     book = folder()
     path = book / "asks" / f"{fingerprint(params)}.json"
     if not path.is_file():
-        path.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(prefix=path.name + ".", suffix=".new", dir=path.parent)
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump({"params": params}, f, ensure_ascii=False)
-        os.replace(tmp, path)
+        _write(path, {"params": params})
     raise SystemExit(DEFERRED_EXIT)

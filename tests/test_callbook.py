@@ -5,8 +5,9 @@ code. A redraft's note goes into the picks request."""
 import json
 
 import pytest
+import yaml
 
-from resume_kit import callbook, claudeapi, draftjudge, llm
+from resume_kit import callbook, claudeapi, draft, draftjudge, llm
 
 CHAIN = "scoring:\n  backend: agy:model-a\n  fallback: ['claude:claude-test until 2999-01-01', local]\n"
 
@@ -39,6 +40,24 @@ def test_an_answered_call_comes_from_the_book_and_is_logged_as_a_batch(content, 
     assert text == "kept answer" and by.startswith("claude:claude-test")
     row = json.loads(log.read_text().splitlines()[-1])
     assert row["batch"] is True and row["usage"]["input_tokens"] == 7
+
+
+def test_a_replayed_draft_asks_the_same_picks_though_another_version_appeared(content, book):
+    # A batch of two jobs: the other job's draft was written between rounds, became the closest parent, and the picks
+    # were asked (and paid for) again
+    posting = "Globex needs someone to run incident response and write detections in Python. " * 3
+
+    def run():
+        with pytest.raises(SystemExit):
+            draft.draft("globex", posting)
+
+    run()
+    other = yaml.safe_load((content / "variants" / "base.yaml").read_text())
+    other["roles"] = {k: v[:2] for k, v in other["roles"].items()}
+    other |= {"summary": posting, "output": "other"}
+    (content / "variants" / "other.yaml").write_text(yaml.safe_dump(other))
+    run()
+    assert len(list((book / "asks").glob("*.json"))) == 1
 
 
 def test_a_redraft_note_goes_into_the_picks_request(monkeypatch):
