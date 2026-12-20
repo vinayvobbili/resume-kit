@@ -24,12 +24,18 @@ from pathlib import Path
 
 import yaml
 
-from . import atsterms, coverage, draftjudge, wording
+from . import atsterms, coverage, draftjudge, opensource, wording
 from . import facts as guardrails
 from . import terms as kit_terms
 from .build import NAME_MAX
-from .content import ContentError, content_dir, list_versions, load_profile, raw_version, resolve
+from .content import ContentError, content_dir, list_versions, load_profile, picked, raw_version, resolve
 from .coverage import LONG, Cover
+
+# How a tailored summary should read, said to whoever writes one.
+SUMMARY_STYLE = ("The summary covers the last five years or so at a high level, in plain sentences that make the "
+                 "reader read on. Lead with what you built recently (AI projects, where you have them), not job "
+                 "titles, and keep a short clause for the posting's own field. Years of experience stay; tool "
+                 "counts, case counts and percentages belong in the job bullets.")
 
 # A word block reads better than a 100-item list literal.
 _STOP = set("""
@@ -112,6 +118,7 @@ class Draft:
     changed: dict[str, tuple[list, list]] = field(default_factory=dict)  # section -> (parent's, draft's)
     coverage: coverage.Report | None = None  # which picked facts print the posting's ATS terms, and what is left
     judged: str = ""  # who picked the skill lines and the opening bullets, or why shared wording did
+    upstream_off: str = ""  # the profile has upstream work and the draft shows none of it (opensource.py)
 
     def summary(self) -> str:
         out = [f"Drafted {self.path} (extends {self.parent}); posting saved to {self.posting}"]
@@ -123,10 +130,12 @@ class Draft:
             out.append(f"  {section}: {note}")
         if self.judged:
             out.append(f"  skill lines and opening bullets: {self.judged}")
+        if self.upstream_off:
+            out.append(f"  {self.upstream_off}")
         if self.forbidden:
             out.append(f"  never picked, a guardrail forbids: {', '.join(self.forbidden)}")
         out.append(f"  headline and summary: {wording.state(self.name, self.path.parent.parent)['why']} "
-                   "Tailor them with confirmed facts only (`resume wording` checks and records them).")
+                   f"Tailor them with confirmed facts only (`resume wording` checks and records them). {SUMMARY_STYLE}")
         out += self.coverage.lines() if self.coverage else []
         if self.missing_terms:
             out.append(f"  posting terms no fact mentions (gaps, or different wording): {', '.join(self.missing_terms)}")
@@ -320,7 +329,8 @@ def draft(name: str, posting_text: str, title: str | None = None, parent: str | 
     cov = coverage.report(ats_terms, cover, {i: facts[i] for i in now}, facts, before_text, after_text, content,
                           {s: ids for s, ids in swapped.items() if ids}, left_out)
     return Draft(name, parent, path, posting_path, data, missing_terms=rel.missing_terms(ignore=ignore),
-                 forbidden=forbidden, changed=changed, coverage=cov, judged=judged)
+                 forbidden=forbidden, changed=changed, coverage=cov, judged=judged,
+                 upstream_off=opensource.left_off(profile["open_source"], picked(name, content)["open_source"]))
 
 
 MIN_SKILLS = 3  # a model that names fewer lines is topped up by shared wording: a skills section of one reads as broken

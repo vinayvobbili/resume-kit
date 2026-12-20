@@ -1,25 +1,26 @@
 // Render a resolved resume spec (JSON from resume_kit.content.Spec) to .docx.
 // Usage: node render.js spec.json out.docx
 const fs = require('fs');
+const { linkRuns } = require('./links.js');
 const { Document, Packer, Paragraph, TextRun, AlignmentType, LevelFormat, BorderStyle, TabStopType } = require('docx');
 
 const FONT = 'Calibri';
 const ACCENT = '1F3A5F';
 const spec = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 
-const heading = (t) => new Paragraph({
+const heading = (t, links) => new Paragraph({
   spacing: { before: 160, after: 60 },
   border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: ACCENT, space: 1 } },
-  children: [new TextRun({ text: t.toUpperCase(), bold: true, size: 21, color: ACCENT })],
+  children: linkRuns(t, links, { bold: true, size: 21, color: ACCENT }, (s) => s.toUpperCase()),
 });
 
 // "Label: rest" with bold label. A longer lead-in is a sentence with a late colon, not a label.
 const MAX_LABEL = 80;
-const bullet = (text) => {
+const bullet = (text, links) => {
   const m = text.match(new RegExp(`^([^:]{2,${MAX_LABEL}}):\\s(.*)$`));
   const runs = m
-    ? [new TextRun({ text: m[1] + ': ', bold: true }), new TextRun(m[2])]
-    : [new TextRun(text)];
+    ? [...linkRuns(m[1] + ': ', links, { bold: true }), ...linkRuns(m[2], links)]
+    : linkRuns(text, links);
   return new Paragraph({ numbering: { reference: 'b', level: 0 }, spacing: { after: 30 }, children: runs });
 };
 const plainBullet = (text) => new Paragraph({ numbering: { reference: 'b', level: 0 }, spacing: { after: 30 }, children: [new TextRun(text)] });
@@ -66,12 +67,13 @@ const children = spec.letter ? [...header, ...letterBody(spec.letter)] : [
   para([new TextRun(spec.summary)]),
 
   heading('Core Skills'),
-  ...spec.skills.map(bullet),
+  ...spec.skills.map((s) => bullet(s)),
 
   heading('Professional Experience'),
   ...spec.roles.flatMap((r) => [role(r.title, r.org, r.dates), ...r.bullets.map(plainBullet)]),
 
-  ...(spec.open_source.length ? [heading(spec.open_source_heading), ...spec.open_source.map(bullet)] : []),
+  ...(spec.open_source.length ? [heading(spec.open_source_heading, spec.open_source_links),
+    ...spec.open_source.map((s) => bullet(s, spec.open_source_links))] : []),
 
   heading('Education'),
   ...spec.education.flatMap((e) => [

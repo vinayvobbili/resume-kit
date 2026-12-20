@@ -116,8 +116,11 @@ def draft_version(name: str, posting_text: str, title: str | None = None, parent
     each role's ownership bullets first. Ids a forbidden guardrail matches are never picked. Headline and
     summary start as a general version's (one written for no posting), never another job's: `wording` says
     whose they are. Rewrite them from confirmed facts only, short (a headline of one line: title and two
-    focus areas; a summary of about four lines, under 500 characters), then check_facts, build_version and
-    score_version."""
+    focus areas; a summary of about four lines, under 500 characters). The summary covers what the person did
+    over the last five years or so at a high level, in plain sentences that make the reader read on: lead with
+    what they built recently (AI projects, where they have them), not job titles, and keep a short clause for
+    the posting's own field. Years of experience stay; tool counts, case counts and percentages belong in the
+    job bullets. Then check_facts, build_version and score_version."""
     d = draft.draft(name, posting_text, title=title, parent=parent, force=force)
     # confirmed keywords the posting asks for are judged and added at build_version (added_keywords there)
     return {"version": name, "file": str(d.path), "extends": d.parent, "posting": str(d.posting),

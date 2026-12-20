@@ -26,6 +26,8 @@ from pathlib import Path
 
 import yaml
 
+from . import opensource
+
 REPO = Path(__file__).resolve().parent.parent
 USER_CONTENT = Path.home() / ".config" / "resume-kit" / "content"
 _PACKAGED_EXAMPLES = Path(__file__).resolve().parent / "examples" / "content"  # where the wheel puts them
@@ -95,6 +97,7 @@ class Spec:
     pages: int = 2
     posting: Path | None = None
     meta: dict = field(default_factory=dict)
+    open_source_links: dict = field(default_factory=dict)  # {words as printed: URL}, for the renderer only
 
     def to_render_json(self) -> dict:
         return {
@@ -106,6 +109,7 @@ class Spec:
             "roles": self.roles,
             "open_source_heading": self.open_source_heading,
             "open_source": self.open_source,
+            "open_source_links": self.open_source_links,
             "education": self.education,
             "certs": self.certs,
             "certs_inline": self.certs_inline,
@@ -188,6 +192,8 @@ def load_profile(content: Path | None = None) -> dict:
             claim(i, f"roles.{r['id']}")
     for i in profile["open_source"]["items"]:
         claim(i, "open_source")
+    if wrong := opensource.problems(profile["open_source"]):
+        raise ContentError("; ".join(wrong))
     for i in profile["certs"]:
         claim(i, "certs")
     from .gaps import breaks  # a career break: dated, its own words only, never a job (gaps.py)
@@ -325,8 +331,10 @@ def resolve(name: str, content: Path | None = None, added: bool = True) -> Spec:
         summary=v["summary"],
         skills=skills,
         roles=roles,
-        open_source_heading=profile["open_source"]["heading"],
+        open_source_heading=opensource.heading(profile["open_source"],
+                                               [i for i in v.get("open_source", []) if i not in drop]),
         open_source=pick(v.get("open_source", []), profile["open_source"]["items"], "open_source"),
+        open_source_links=opensource.links(profile["open_source"]),
         education=education,
         certs=pick(v.get("certs", []), profile["certs"], "certs"),
         certs_inline=bool(v.get("certs_inline", False)),

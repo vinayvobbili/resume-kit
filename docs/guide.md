@@ -81,7 +81,7 @@ To start a tailored version from a job posting, let resume-kit draft it:
 resume draft acme-sre posting.md --title "Acme — Senior SRE"   # or: some-command | resume draft acme-sre -
 ```
 
-The draft extends the existing version that reads most like the posting and keeps its shape (how many skills, bullets and open-source items), so the page target holds. A version that leaves a role off or shows one without dates is never chosen on its own; pass `--from` to extend one anyway. It picks and orders ids by how much of the posting's wording each fact shares, uses only one wording of a fact when the profile keeps several, and never picks a fact that a forbidden guardrail matches (a retired project, say). Nothing is reworded, so the guardrails still hold. The headline and summary are the only free text, and the parent's were often written for another employer's role, so the draft never keeps those: it starts from the closest general version's (one with no `posting:`, such as `base`) and records that in its `wording:` block. It also lists posting terms that no fact mentions: possible gaps, or just different wording.
+The draft extends the existing version that reads most like the posting and keeps its shape (how many skills, bullets and open-source items), so the page target holds. A version that leaves a role off or shows one without dates is never chosen on its own; pass `--from` to extend one anyway. It picks and orders ids by how much of the posting's wording each fact shares, uses only one wording of a fact when the profile keeps several, and never picks a fact that a forbidden guardrail matches (a retired project, say). Nothing is reworded, so the guardrails still hold. The headline and summary are the only free text, and the parent's were often written for another employer's role, so the draft never keeps those: it starts from the closest general version's (one with no `posting:`, such as `base`) and records that in its `wording:` block. When you rewrite the summary, cover the last five years or so at a high level, in plain sentences that make the reader read on: lead with what you built recently (AI projects, where you have them), not job titles, and keep a short clause for the posting's own field. Years of experience stay; tool counts, case counts and percentages belong in the job bullets. It also lists posting terms that no fact mentions: possible gaps, or just different wording.
 
 Two picks go to a model, the same chain that judges keywords, because shared wording gets them wrong: which skill lines the posting calls for (never more than the parent shows, fewer when the rest are about something else) and which bullets open each role (what you own there first). With no model to answer, skill lines go by wording, the latest role opens with the bullet your general version opens it with, and the draft says so.
 
@@ -122,6 +122,22 @@ The line is in order: what the posting must have, then what it names most. A ter
 When you correct a fact, give its rule `since: <date>`: versions you applied with before then keep checking clean, since they record what you sent. Building one is a copy to send again, so `build` holds it to every rule (`resume check --reuse` shows what it would trip); `build --as-sent` re-renders the record as it was sent.
 
 Without any rule, a version also fails when an open-source item it picks reads as work done for an employer: it says "in-house" or names the employer of one of your roles. Move that fact to the role's bullets. If the work is public all the same, list its id under `open_source.public` in `profile.yaml`.
+
+## Links and the upstream heading
+
+Two optional keys under `open_source` in `profile.yaml`:
+
+```yaml
+open_source:
+  heading: Open Source
+  upstream:                  # added to the heading only on a resume that shows one of these items
+    heading: " & Upstream Contributions"
+    items: [initech_patch]
+  links:                     # words as printed in an item or the heading: where they go
+    sigma-lint: https://example.com/sigma-lint
+```
+
+The linked words are underlined and clickable in the .docx and the PDF. The text itself stays plain, so fact checks, scoring and `resume show` never see a URL. Each phrase is linked where it first stands as whole words in a line. `resume draft` says when it leaves every upstream item off.
 
 ## Page target
 
