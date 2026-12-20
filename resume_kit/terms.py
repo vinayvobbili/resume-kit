@@ -31,6 +31,7 @@ record); any other moves to the one line at its next build (migrate).
 
 from __future__ import annotations
 
+import os
 import re
 from datetime import date
 from pathlib import Path
@@ -114,7 +115,7 @@ def confirm(term: str, backed_by: list[str] | None = None, said: str = "", conte
     entry.setdefault("confirmed", date.today().isoformat())
     terms[name] = entry
     path = content / FILE
-    tmp = path.with_suffix(".yaml.new")
+    tmp = path.with_suffix(f".yaml.{os.getpid()}.new")  # its own: two confirms at once never share one
     tmp.write_text(HEADER + yaml.safe_dump({"terms": terms}, sort_keys=False, allow_unicode=True, width=110),
                    encoding="utf-8")
     tmp.replace(path)

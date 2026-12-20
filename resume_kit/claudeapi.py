@@ -39,13 +39,17 @@ def usage(raw: dict) -> dict[str, int]:
             "cache_read_tokens": int(raw.get("cache_read_input_tokens") or 0)}
 
 
+def body(system: str, user: str, model: str, effort: str = "", most: int = MAX_TOKENS) -> dict:
+    """The request complete() sends (and a call book keeps, callbook.py)."""
+    return {"model": model, "max_tokens": most, "system": system,
+            "messages": [{"role": "user", "content": user}], **({"output_config": {"effort": effort}} if effort else {})}
+
+
 def complete(system: str, user: str, model: str, content: Path, timeout: float,
              effort: str = "", most: int = MAX_TOKENS) -> tuple[str, dict[str, int]]:
     """(the answer's text, its token usage). ClaudeFailed for anything but an answer. `effort`: low, medium, high or
     max, sent as output_config.effort; "" sends none (the API's default). `most`: the answer's most tokens."""
-    body = {"model": model, "max_tokens": most, "system": system,
-            "messages": [{"role": "user", "content": user}], **({"output_config": {"effort": effort}} if effort else {})}
-    req = urllib.request.Request(URL, json.dumps(body).encode(), _headers(content))
+    req = urllib.request.Request(URL, json.dumps(body(system, user, model, effort, most)).encode(), _headers(content))
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             reply = json.loads(r.read())

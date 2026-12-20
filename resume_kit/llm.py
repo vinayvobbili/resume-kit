@@ -21,7 +21,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from . import calllog, claudeapi, score
+from . import callbook, calllog, claudeapi, score
 
 TIMEOUT = 90  # seconds per model
 BUDGET = 150  # seconds for the whole chain: a build waits on it (jobwatch gives a build 300)
@@ -101,6 +101,13 @@ def _claude(system: str, user: str, entry: str, credit: str, content: Path, time
             what: str = "", most: int = claudeapi.MAX_TOKENS) -> tuple[str, str]:
     """(Claude's answer, a line on what it spent when it is the monthly credit jobwatch counts, else "")."""
     model = score._split(entry)[1] or ""
+    if callbook.folder():  # a tool's overnight run: the answer comes from its batch (callbook.py)
+        request = claudeapi.body(system, user, model, calllog.effort(), most)
+        if (got := callbook.answer(request)) is None:
+            callbook.defer(request)  # ends the run for the batch to answer
+        text, used = got
+        calllog.note(what, "claude", model, effort=calllog.effort() or "default", usage=used, batch=True)
+        return text, ""  # its cost goes in the tool's ledger when the batch is collected
     try:
         text, used = claudeapi.complete(system, user, model, content, timeout, effort=calllog.effort(), most=most)
     except claudeapi.ClaudeFailed as e:
