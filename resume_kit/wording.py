@@ -71,14 +71,18 @@ def general(content: Path | None = None, exclude: str = "") -> list[str]:
     """Versions written for no posting and never sent (base.yaml and the like), whose headline is their own: where
     neutral wording comes from. One that inherits it carries the wording of the version it extends, maybe a job's."""
     content = content or content_dir()
-    out = []
-    for v in list_versions(content):
-        if v == exclude or setter(v, content) != v:
-            continue
-        raw = raw_version(v, content)
-        if not raw.get("posting") and not raw.get("applied") and raw.get("headline") and raw.get("summary"):
-            out.append(v)
-    return out
+    return [v for v in list_versions(content) if v != exclude and is_general(v, content)]
+
+
+def is_general(name: str, content: Path) -> bool:
+    """See `general`. A version that can't be read (a broken `extends:`) is not one, and stops no other."""
+    try:
+        if setter(name, content) != name:
+            return False
+        raw = raw_version(name, content)
+    except ContentError:
+        return False
+    return not raw.get("posting") and not raw.get("applied") and bool(raw.get("headline") and raw.get("summary"))
 
 
 def titles(content: Path | None = None) -> list[str]:

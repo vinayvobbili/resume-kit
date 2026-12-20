@@ -2,7 +2,19 @@
 
 ## Unreleased
 
+### Changed
+
+- `resume draft` extends only a general version (one with no `posting:`, such as `base`), never another job's version. It still takes the shape of the closest version (skill and bullet counts, drops, undated roles, page settings), written into its own file as plain values, and resolves to the same resume as before. Editing one job's version no longer changes the versions drafted from it. `--from` now names the version whose shape to take.
+
+### Added
+
+- `resume chains` lists the versions that still extend another job's version, with each chain (read only). `resume flatten NAME [--dry-run]` rebuilds one on its general version, refusing when the resume or where its headline and summary came from would change.
+
 ### Fixed
+
+- A forced redraft could take its shape, and its `extends:`, from a version built on itself, a loop that made every command that lists versions fail. A redraft now never picks a version below itself, and no writer can save an `extends:` that loops.
+- `resume list` no longer fails for every version when one has a broken `extends:`: it lists the rest, gives that one an `error`, and says so on stderr. A draft is no longer stopped by such a version either.
+- Version files are written in one step (a temp file, then a rename) under one lock across processes, so two tools changing versions at once take turns and a reader never sees half a file.
 
 - `resume draft`'s model picks were often cut off at 2000 answer tokens, so shared wording picked the skill lines and bullets instead: the answer now has room for 6000.
 - A draft run again after a batch answered it (`RESUME_KIT_CALL_BOOK`) keeps the version it first chose to extend, so another draft written meanwhile no longer makes it ask (and pay for) its picks again.

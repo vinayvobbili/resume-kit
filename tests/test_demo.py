@@ -36,7 +36,8 @@ def test_slide_excerpts_are_lines_of_the_example_files():
 
 
 def test_steps_name_real_subcommands_and_fixtures():
-    cli = (Path(__file__).resolve().parents[1] / "resume_kit" / "cli.py").read_text()
+    pkg = Path(__file__).resolve().parents[1] / "resume_kit"
+    cli = "".join((pkg / f).read_text() for f in ("cli.py", "versioncli.py"))  # list, chains, flatten live there
     for _key, shown, args, _may_fail in capture.STEPS:
         assert f'"{args[0]}"' in cli, shown
         assert shown.startswith(f"resume {args[0]}")

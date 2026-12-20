@@ -38,7 +38,7 @@ from pathlib import Path
 
 import yaml
 
-from . import boilerplate, termlimits
+from . import boilerplate, termlimits, versionfile
 from .content import ContentError, content_dir, load_profile, raw_version, resolve
 
 FILE = "terms.yaml"
@@ -213,21 +213,22 @@ def put(version: str, value: list[str], content: Path | None = None) -> None:
 def _write(version: str, value: list[str], content: Path, name: str = KEY) -> None:
     """Replace one of the version file's own blocks, leaving the rest of the file (comments too) as it is."""
     path = content / "variants" / f"{version}.yaml"
-    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
-    out, inside = [], False
-    for row in lines:
-        if row.startswith(f"{name}:"):
-            inside = True
-            continue
-        if inside and (row.startswith((" ", "\t", "-")) or not row.strip()):
-            continue
-        inside = False
-        out.append(row)
-    text = "".join(out)
-    if value:
-        text = text.rstrip("\n") + "\n" + yaml.safe_dump({name: value}, sort_keys=False, allow_unicode=True,
-                                                         default_flow_style=None, width=110)
-    path.write_text(text, encoding="utf-8")
+    with versionfile.locked(path.parent):  # read and written in one turn: another tool's change in between isn't lost
+        lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+        out, inside = [], False
+        for row in lines:
+            if row.startswith(f"{name}:"):
+                inside = True
+                continue
+            if inside and (row.startswith((" ", "\t", "-")) or not row.strip()):
+                continue
+            inside = False
+            out.append(row)
+        text = "".join(out)
+        if value:
+            text = text.rstrip("\n") + "\n" + yaml.safe_dump({name: value}, sort_keys=False, allow_unicode=True,
+                                                             default_flow_style=None, width=110)
+        versionfile.write_version(path, text)
 
 
 def _with(version: str, term: str, content: Path) -> tuple[list[str], list[str]]:

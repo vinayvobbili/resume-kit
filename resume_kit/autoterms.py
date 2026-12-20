@@ -17,7 +17,7 @@ import os
 from collections.abc import Callable
 from pathlib import Path
 
-from . import boilerplate, termjudge, terms
+from . import boilerplate, termjudge, terms, versionfile
 from .build import BuildError, BuildResult
 from .content import content_dir, raw_version
 from .termjudge import named
@@ -125,7 +125,7 @@ def build_fitting(version: str, make: Callable[[], BuildResult], content: Path |
                 if file and file.name.endswith((".spill.pdf", ".spill.docx")):
                     file.unlink(missing_ok=True)
     elif added:
-        path.write_text(before, encoding="utf-8")
+        versionfile.write_version(path, before)
     if error:
         raise error
     if left := on(version, content):

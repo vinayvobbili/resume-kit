@@ -27,6 +27,7 @@ from . import (
     terms,
     trace,
     verify,
+    versioncli,
     wording,
 )
 from .build import BuildError, build, preview
@@ -38,28 +39,10 @@ from .content import (
     load_profile,
     mark_applied,
     picked,
-    raw_version,
     resolve,
 )
 
 OUT_HELP = "output directory (default: $RESUME_KIT_OUT, else the library in resume-kit.yaml, else ~/Downloads)"
-
-
-def cmd_list(args) -> int:
-    if args.json:  # for tools that keep a version's PDF (jobwatch finds the version that built a resume by its output)
-        own = [(name, raw_version(name), wording.state(name)) for name in list_versions()]
-        # own_summary: the headline and summary were written for this version (or reviewed for it), as `wording` says
-        print(json.dumps([{"name": name, "title": v.get("title", ""), "output": v.get("output", ""),
-                           "posting": v.get("posting", ""), "applied": str(v.get("applied") or ""),
-                           "own_summary": w["ready"], "wording": w}
-                          for name, v, w in own], indent=2, ensure_ascii=False))
-        return 0
-    print(f"content: {content_dir()}")
-    for name in list_versions():
-        v = raw_version(name)
-        applied = f"  (applied {v['applied']})" if v.get("applied") else ""
-        print(f"{name:<14} {v.get('title', '')}{applied}")
-    return 0
 
 
 def cmd_applied(args) -> int:
@@ -372,9 +355,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--content", help="content directory (default: $RESUME_KIT_CONTENT, then ~/.config/resume-kit/content)")
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    s = sub.add_parser("list", help="list resume versions")
-    s.add_argument("--json", action="store_true", help="each version's name, title, output, posting and applied date")
-    s.set_defaults(fn=cmd_list)
+    versioncli.add_parsers(sub)  # list, chains, flatten
 
     s = sub.add_parser("show", help="print a version as plain text")
     s.add_argument("version")
@@ -463,7 +444,8 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("name", help="new version name, e.g. acme-sre")
     s.add_argument("posting", help="posting text file, or - to read it from stdin")
     s.add_argument("--title", help="version title (default: the name)")
-    s.add_argument("--from", dest="parent", help="version to extend (default: the closest one that shows every role, with dates)")
+    s.add_argument("--from", dest="parent", help="version whose shape to take (default: the closest one that shows every "
+                   "role, with dates); the draft extends the general version that one is built on")
     s.add_argument("--output", help="output file stem")
     s.add_argument("--force", action="store_true", help="overwrite an existing version")
     s.add_argument("--terms", type=Path, metavar="FILE",

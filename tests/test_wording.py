@@ -20,7 +20,7 @@ def test_a_draft_never_carries_another_postings_headline_and_summary(content):
     # a general version that only inherits acme's wording is no neutral source either
     write_variant(content, "detect-general", {"extends": "acme", "title": "Detection, general", "output": "y"})
     d = draft.draft("globex-detect", POSTING, title="Globex: Staff Detection Engineer")
-    assert d.parent == "acme"
+    assert (d.shape, d.parent) == ("acme", "base")
     spec, base = resolve("globex-detect"), resolve("base")
     assert (spec.headline, " ".join(spec.summary.split())) == (base.headline, " ".join(base.summary.split()))
     s = wording.state("globex-detect")

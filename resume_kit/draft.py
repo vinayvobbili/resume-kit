@@ -1,8 +1,11 @@
 """Draft a tailored version from a job posting: confirmed facts only, ordered by relevance.
 
-The draft extends the existing version that reads most like the posting and keeps its
-shape (how many bullets per role and open-source items it shows, so the page count holds),
-then picks and orders ids by how much of the posting's wording each fact shares. Two picks
+The draft takes the shape of the existing version that reads most like the posting
+(how many bullets per role and open-source items it shows, so the page count holds) and
+extends only the general version that one is built on, with that shape written into its own
+file (rebase.py): no draft is built on another job's version, so editing one never changes
+another, and a redraft never picks a version built on itself. It then
+picks and orders ids by how much of the posting's wording each fact shares. Two picks
 shared wording gets wrong are a model's (draftjudge.py): which skill lines the posting calls
 for (no more than the parent shows, fewer when the rest are about something else) and which
 bullets fill each role's slots, in order, never two that state one fact; the keyword coverage
@@ -26,7 +29,7 @@ from pathlib import Path
 
 import yaml
 
-from . import atsterms, callbook, coverage, draftjudge, opensource, wording
+from . import atsterms, callbook, coverage, draftjudge, opensource, rebase, versionfile, wording
 from . import facts as guardrails
 from . import terms as kit_terms
 from .build import NAME_MAX
@@ -121,9 +124,12 @@ class Draft:
     coverage: coverage.Report | None = None  # which picked facts print the posting's ATS terms, and what is left
     judged: str = ""  # who picked the skill lines and the opening bullets, or why shared wording did
     upstream_off: str = ""  # the profile has upstream work and the draft shows none of it (opensource.py)
+    shape: str = ""  # the version that read closest, whose shape (counts, drops) the draft took
+    chained: dict = field(default_factory=dict)  # the file as it would read extending `shape` (the same resume)
 
     def summary(self) -> str:
-        out = [f"Drafted {self.path} (extends {self.parent}); posting saved to {self.posting}"]
+        took = f", shaped like {self.shape}" if self.shape and self.shape != self.parent else ""
+        out = [f"Drafted {self.path} (extends {self.parent}{took}); posting saved to {self.posting}"]
         for section, (before, after) in self.changed.items():
             added = [i for i in after if i not in before]
             dropped = [i for i in before if i not in after]
@@ -192,15 +198,24 @@ def draft(name: str, posting_text: str, title: str | None = None, parent: str | 
     facts.update(profile["open_source"]["items"])
     rel = Relevance(posting_text, facts)
 
-    versions = [v for v in list_versions(content) if v != name]
+    # A redraft never takes its shape from a version built on it: written over, that would loop (rebase.py).
+    below = versionfile.descendants(content / "variants", name) if path.exists() else set()
+    versions = [v for v in list_versions(content) if v != name and v not in below]
+
+    def readable(v: str) -> str | None:
+        try:
+            return resolve(v, content).text()
+        except ContentError:  # a version with a broken `extends:` is no shape to copy, and stops no draft
+            return None
 
     def closest() -> str:
-        if not versions:
+        texts = {v: t for v in versions if (t := readable(v)) is not None}
+        if not texts:
             raise ContentError("no versions to extend; create variants/base.yaml first")
         post = Counter(tokens(posting_text))
         # The version whose resume text shares the most posting terms, per term it uses.
         def closeness(v: str) -> float:
-            words = Counter(tokens(resolve(v, content).text()))
+            words = Counter(tokens(texts[v]))
             return sum(min(c, post[t]) for t, c in words.items() if t in post) / math.sqrt(sum(words.values()) or 1)
         # A version that leaves a role off, anything undated, or a contact entry hidden or replaced was cut for one
         # reader; only --from passes that on.
@@ -209,9 +224,11 @@ def draft(name: str, posting_text: str, title: str | None = None, parent: str | 
             raw = raw_version(v, content)
             return not (role_ids & set(raw["drop"]) or raw["undated"] or raw.get("undated_education")
                         or raw.get("hide_contact") or raw.get("replace_contact"))
-        return max([v for v in versions if full_history(v)] or versions, key=closeness)
+        return max([v for v in texts if full_history(v)] or list(texts), key=closeness)
 
     def extended() -> dict:
+        if parent is not None and parent in below:
+            raise ContentError(f"{parent!r} is built on {name!r} (it extends it): take the shape from another version")
         if parent is not None and parent not in versions:
             raise ContentError(f"unknown version {parent!r}")
         chosen = parent or closest()
@@ -222,6 +239,8 @@ def draft(name: str, posting_text: str, title: str | None = None, parent: str | 
     # been written meanwhile: a parent picked again could change the picks request, to be paid for again.
     asked = hashlib.sha256(json.dumps([name, parent, posting_text, draftjudge.note_block()]).encode()).hexdigest()[:24]
     start = callbook.kept(f"draft-{asked}", extended)
+    if start["parent"] in below:  # kept before this fix, from a version built on this one
+        start = extended()
     parent, base = start["parent"], start["base"]
 
     changed: dict[str, tuple[list, list]] = {}
@@ -323,10 +342,16 @@ def draft(name: str, posting_text: str, title: str | None = None, parent: str | 
         if section in data and data[section] == base.get(section):
             del data[section]
 
-    header = (f"# Drafted by `resume draft` from postings/{name}.md, extending {parent}.\n"
+    # Extend the general version the shape's chain starts from, with what it took from the versions in between written
+    # in: the same resume, built on no other job's version (rebase.py).
+    shape, chained = parent, data
+    data = rebase.onto_general(name, data, content) or data
+    parent = data["extends"]
+    took = f", shaped like {shape}" if shape != parent else ""
+    header = (f"# Drafted by `resume draft` from postings/{name}.md, extending {parent}{took}.\n"
               "# Ids are ordered by relevance to the posting. headline and summary are not yet written for it\n"
               "# (see wording:): tailor them with confirmed facts (`resume wording`), then `resume build`.\n")
-    path.write_text(header + yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=110), encoding="utf-8")
+    versionfile.write_version(path, header + yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=110))
     # The version's name and title usually name the company, which is never a gap.
     ignore = set(tokens(f"{name.replace('-', ' ')} {title or ''}"))
     # The coverage figures: the resume's own text with the facts each selection picks (nothing is built or written).
@@ -343,7 +368,8 @@ def draft(name: str, posting_text: str, title: str | None = None, parent: str | 
                           {s: ids for s, ids in swapped.items() if ids}, left_out)
     return Draft(name, parent, path, posting_path, data, missing_terms=rel.missing_terms(ignore=ignore),
                  forbidden=forbidden, changed=changed, coverage=cov, judged=judged,
-                 upstream_off=opensource.left_off(profile["open_source"], picked(name, content)["open_source"]))
+                 upstream_off=opensource.left_off(profile["open_source"], picked(name, content)["open_source"]),
+                 shape=shape, chained=chained)
 
 
 MIN_SKILLS = 3  # a model that names fewer lines is topped up by shared wording: a skills section of one reads as broken

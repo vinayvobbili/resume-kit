@@ -13,6 +13,9 @@ lines of their own under the first education entry (coursework a posting asks ab
 not a skill used at work). What identifies one application (title, output, posting, applied,
 notes) is never inherited, and neither is `education_lines`: a version tailored from another
 is a different application, not a copy of the first.
+
+A draft extends only a general version (one written for no posting, such as base), with what it takes from the
+closest version written into its own file (rebase.py), so an edit to one job's version never changes another's.
 """
 
 from __future__ import annotations
@@ -26,7 +29,7 @@ from pathlib import Path
 
 import yaml
 
-from . import opensource
+from . import opensource, versionfile
 
 REPO = Path(__file__).resolve().parent.parent
 USER_CONTENT = Path.home() / ".config" / "resume-kit" / "content"
@@ -147,21 +150,23 @@ def _read(path: Path) -> dict:
 
 def set_own(path: Path, values: dict) -> None:
     """Replace top-level keys in a version file, leaving the rest of it (comments too) as it is: each key's block is
-    taken out and the new values are added at the end; a value of None removes the key."""
-    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
-    out, inside = [], False
-    for line in lines:
-        if any(line.startswith(f"{k}:") for k in values):
-            inside = True
-            continue
-        if inside and (line.startswith((" ", "\t", "-")) or not line.strip()):
-            continue
-        inside = False
-        out.append(line)
-    text = "".join(out).rstrip("\n") + "\n"
-    if keep := {k: v for k, v in values.items() if v is not None}:
-        text += yaml.safe_dump(keep, sort_keys=False, allow_unicode=True, width=110)
-    path.write_text(text, encoding="utf-8")
+    taken out and the new values are added at the end; a value of None removes the key. Read and written under the
+    content folder's lock, in one step (versionfile.py)."""
+    with versionfile.locked(path.parent):
+        lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+        out, inside = [], False
+        for line in lines:
+            if any(line.startswith(f"{k}:") for k in values):
+                inside = True
+                continue
+            if inside and (line.startswith((" ", "\t", "-")) or not line.strip()):
+                continue
+            inside = False
+            out.append(line)
+        text = "".join(out).rstrip("\n") + "\n"
+        if keep := {k: v for k, v in values.items() if v is not None}:
+            text += yaml.safe_dump(keep, sort_keys=False, allow_unicode=True, width=110)
+        versionfile.write_version(path, text)
 
 
 def mark_applied(name: str, on: date, content: Path | None = None) -> tuple[str, bool]:
@@ -228,26 +233,34 @@ def list_versions(content: Path | None = None) -> list[str]:
     return sorted(p.stem for p in ((content or content_dir()) / "variants").glob("*.yaml"))
 
 
-def raw_version(name: str, content: Path | None = None) -> dict:
-    """The version with its `extends:` chain merged, before ids are resolved."""
+def chain(name: str, content: Path | None = None, own: dict | None = None) -> list[str]:
+    """The version, then the version it extends, and so on. own: the version's file as it would be written."""
     variants = (content or content_dir()) / "variants"
-    chain, cur = [], name
+    out, cur = [], name
     while cur:
-        if cur in chain:
-            raise ContentError(f"extends cycle: {' -> '.join(chain + [cur])}")
-        chain.append(cur)
-        cur = _read(variants / f"{cur}.yaml").get("extends")
+        if cur in out:
+            raise ContentError(f"extends cycle: {' -> '.join(out + [cur])}")
+        out.append(cur)
+        cur = (own if own is not None and cur == name else _read(variants / f"{cur}.yaml")).get("extends")
+    return out
+
+
+def raw_version(name: str, content: Path | None = None, own: dict | None = None) -> dict:
+    """The version with its `extends:` chain merged, before ids are resolved. own: the version's own file as a dict,
+    in place of the one on disk (what a rewrite would resolve to, before it is written)."""
+    variants = (content or content_dir()) / "variants"
+    files = {n: (own if own is not None and n == name else _read(variants / f"{n}.yaml"))
+             for n in chain(name, content, own)}
     merged: dict = {"roles": {}, "drop": [], "undated": []}
-    for n in reversed(chain):
-        v = _read(variants / f"{n}.yaml")
+    for n in reversed(list(files)):
+        v = files[n]
         for k in SCALAR_KEYS + LIST_KEYS:
             if k in v:
                 merged[k] = v[k]
         merged["roles"].update(v.get("roles", {}))
         merged["drop"] += v.get("drop", [])
         merged["undated"] += v.get("undated", [])
-    own = _read(variants / f"{name}.yaml")
-    merged.update({k: own[k] for k in OWN_KEYS if k in own})
+    merged.update({k: files[name][k] for k in OWN_KEYS if k in files[name]})
     merged["version"] = name
     return merged
 

@@ -444,8 +444,10 @@ def test_draft_picks_the_closest_parent_and_respects_its_drops(content):
     from resume_kit import draft
 
     d = draft.draft("detect2", SRE_POSTING)
-    assert d.parent == "acme"
-    assert "iam_diff" not in yaml.safe_load(d.path.read_text()).get("open_source", [])
+    assert (d.shape, d.parent) == ("acme", "base")  # acme's shape, built on the general version acme is built on
+    data = yaml.safe_load(d.path.read_text())
+    assert data["extends"] == "base" and "iam_diff" in data["drop"]  # acme's drop, written in
+    assert "iam_diff" not in resolve("detect2").open_source
 
 
 @pytest.mark.parametrize("hides", [{"drop": ["iam_diff", "contoso"]}, {"undated": ["contoso"]},
@@ -456,8 +458,8 @@ def test_draft_never_picks_a_parent_that_hides_work_history(content, hides):
 
     acme = yaml.safe_load((content / "variants" / "acme.yaml").read_text())
     write_variant(content, "acme", {**acme, **hides})
-    assert draft.draft("detect3", SRE_POSTING).parent == "base"  # acme reads closer, but leaves a role short
-    assert draft.draft("detect4", SRE_POSTING, parent="acme").parent == "acme"  # still yours to choose
+    assert draft.draft("detect3", SRE_POSTING).shape == "base"  # acme reads closer, but leaves a role short
+    assert draft.draft("detect4", SRE_POSTING, parent="acme").shape == "acme"  # still yours to choose
 
 
 def test_draft_skips_facts_a_guardrail_forbids(content):
