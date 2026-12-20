@@ -2,6 +2,7 @@
 // Usage: node render.js spec.json out.docx
 const fs = require('fs');
 const { linkRuns } = require('./links.js');
+const { packRows, columnRows, splitList, runOnLines, TEXT_WIDTH } = require('./columns.js');
 const { Document, Packer, Paragraph, TextRun, AlignmentType, LevelFormat, BorderStyle, TabStopType } = require('docx');
 
 const FONT = 'Calibri';
@@ -22,6 +23,21 @@ const bullet = (text, links) => {
     ? [...linkRuns(m[1] + ': ', links, { bold: true }), ...linkRuns(m[2], links)]
     : linkRuns(text, links);
   return new Paragraph({ numbering: { reference: 'b', level: 0 }, spacing: { after: 30 }, children: runs });
+};
+// A "Lead: “one”; “two”" bullet: the lead as the bullet, then the items under it in two columns when that takes
+// no more lines than running them on (items too long to pair would add rows, so they stay run on, under the lead).
+const LIST_INDENT = 300;
+const listBullet = (text, links) => {
+  const list = splitList(text);
+  if (!list) return [bullet(text, links)];
+  const lead = new Paragraph({ numbering: { reference: 'b', level: 0 }, spacing: { after: 10 },
+    children: linkRuns(list.lead + ':', links, { bold: true }) });
+  const room = TEXT_WIDTH - LIST_INDENT;
+  const columns = packRows(list.items, room).length + 1 <= runOnLines([text], TEXT_WIDTH);
+  const rows = columns
+    ? columnRows(list.items, (s) => linkRuns(s, links), { indent: LIST_INDENT, spacing: { after: 10 } })
+    : [new Paragraph({ indent: { left: LIST_INDENT }, spacing: { after: 10 }, children: linkRuns(list.items.join('; '), links) })];
+  return [lead, ...rows];
 };
 const plainBullet = (text) => new Paragraph({ numbering: { reference: 'b', level: 0 }, spacing: { after: 30 }, children: [new TextRun(text)] });
 
@@ -73,7 +89,7 @@ const children = spec.letter ? [...header, ...letterBody(spec.letter)] : [
   ...spec.roles.flatMap((r) => [role(r.title, r.org, r.dates), ...r.bullets.map(plainBullet)]),
 
   ...(spec.open_source.length ? [heading(spec.open_source_heading, spec.open_source_links),
-    ...spec.open_source.map((s) => bullet(s, spec.open_source_links))] : []),
+    ...spec.open_source.flatMap((s) => listBullet(s, spec.open_source_links))] : []),
 
   heading('Education'),
   ...spec.education.flatMap((e) => [
@@ -83,7 +99,9 @@ const children = spec.letter ? [...header, ...letterBody(spec.letter)] : [
   ]),
 
   ...(spec.certs.length ? [heading('Certifications')] : []),
-  ...(spec.certs_inline ? [spec.certs.join('  •  ')] : spec.certs).filter(Boolean).map((c) => para([new TextRun(c)], { spacing: { after: 20 } })),
+  ...(spec.certs_inline
+    ? [spec.certs.join('  •  ')].filter(Boolean).map((c) => para([new TextRun(c)], { spacing: { after: 20 } }))
+    : columnRows(spec.certs.filter(Boolean), (c) => [new TextRun(c)])),
 ];
 
 const doc = new Document({

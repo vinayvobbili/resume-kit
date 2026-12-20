@@ -4,6 +4,7 @@
 
 ### Changed
 
+- Certifications print in two columns where two fit side by side (a long name takes a row of its own, nothing is cut or wrapped), so three certifications take two rows. A "Lead: “title”; “title”" open-source bullet (a blog) prints its lead as the bullet and the titles in two columns under it when that adds no line; titles too long to pair stay run on under the lead. Columns are tab stops, so a PDF's text layer reads each row left to right with every entry whole.
 - `resume draft` extends only a general version (one with no `posting:`, such as `base`), never another job's version. It still takes the shape of the closest version (skill and bullet counts, drops, undated roles, page settings), written into its own file as plain values, and resolves to the same resume as before. Editing one job's version no longer changes the versions drafted from it. `--from` now names the version whose shape to take.
 
 ### Added
