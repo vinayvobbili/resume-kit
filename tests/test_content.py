@@ -542,4 +542,5 @@ def test_trace_text_checks_a_letter_but_not_its_greeting_or_signature(tmp_path, 
     assert f"{letter}: 3 claims, 1 flagged" in out
     assert "[letter] sigma-lint, my Sigma rule linter" in out
     assert "ok" in out and "!!" in out and "40" in out and "hospital" in out
-    assert "Dear" not in out and "Thank you" not in out and "555" not in out
+    # the number's last part only: "555" alone also appears in pytest's own temp folder (pytest-555)
+    assert "Dear" not in out and "Thank you" not in out and "010-0199" not in out
