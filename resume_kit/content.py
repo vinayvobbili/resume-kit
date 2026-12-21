@@ -39,7 +39,7 @@ EXAMPLE_CONTENT = _PACKAGED_EXAMPLES if _PACKAGED_EXAMPLES.is_dir() else REPO / 
 
 LIST_KEYS = ("skills", "open_source", "certs")
 # waive is inherited with hide_contact: a child of a version that hides its links leaves them off too
-SCALAR_KEYS = ("headline", "summary", "certs_inline", "pages", "undated_education", "hide_contact", "waive",
+SCALAR_KEYS = ("headline", "summary", "certs_inline", "pages", "fill", "undated_education", "hide_contact", "waive",
                "replace_contact", "titles")
 # this version's own; not inherited. copy_to: folders a build also copies the PDF into (another tool reads it there)
 # add_terms: confirmed keywords on this version's key skills line (terms.py)
@@ -99,6 +99,8 @@ class Spec:
     certs: list[str]
     certs_inline: bool = False
     pages: int = 2
+    fill: bool = True  # spread a short last page's spare room over the spacing (fillpage.py)
+    spacing: dict | None = None  # {gap, para, line} scale factors, set by fillpage for a trial or the final render
     posting: Path | None = None
     meta: dict = field(default_factory=dict)
     open_source_links: dict = field(default_factory=dict)  # {words as printed: URL}, for the renderer only
@@ -117,6 +119,7 @@ class Spec:
             "education": self.education,
             "certs": self.certs,
             "certs_inline": self.certs_inline,
+            "spacing": self.spacing,
         }
 
     def text(self) -> str:
@@ -353,6 +356,7 @@ def resolve(name: str, content: Path | None = None, added: bool = True) -> Spec:
         certs=pick(v.get("certs", []), profile["certs"], "certs"),
         certs_inline=bool(v.get("certs_inline", False)),
         pages=int(v.get("pages", profile.get("pages", 2))),
+        fill=bool(v.get("fill", profile.get("fill", True))),
         posting=content / v["posting"] if v.get("posting") else None,
         meta={k: v[k] for k in ("applied", "notes", "waive", "copy_to") if k in v}
         | ({"removed_ids": removed} if removed else {}),

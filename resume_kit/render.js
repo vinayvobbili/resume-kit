@@ -8,9 +8,13 @@ const { Document, Packer, Paragraph, TextRun, AlignmentType, LevelFormat, Border
 const FONT = 'Calibri';
 const ACCENT = '1F3A5F';
 const spec = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+// Spacing stretch from fillpage.py: section/role gaps, paragraph/bullet gaps and line height, each a factor (1 = normal).
+const SP = { gap: 1, para: 1, line: 1, ...(spec.spacing || {}) };
+const gap = (n) => Math.round(n * SP.gap);
+const pgap = (n) => Math.round(n * SP.para);
 
 const heading = (t, links) => new Paragraph({
-  spacing: { before: 160, after: 60 },
+  spacing: { before: gap(160), after: gap(60) },
   border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: ACCENT, space: 1 } },
   children: linkRuns(t, links, { bold: true, size: 21, color: ACCENT }, (s) => s.toUpperCase()),
 });
@@ -22,7 +26,7 @@ const bullet = (text, links) => {
   const runs = m
     ? [...linkRuns(m[1] + ': ', links, { bold: true }), ...linkRuns(m[2], links)]
     : linkRuns(text, links);
-  return new Paragraph({ numbering: { reference: 'b', level: 0 }, spacing: { after: 30 }, children: runs });
+  return new Paragraph({ numbering: { reference: 'b', level: 0 }, spacing: { after: pgap(30) }, children: runs });
 };
 // A "Lead: “one”; “two”" bullet: the lead as the bullet, then the items under it in two columns when that takes
 // no more lines than running them on (items too long to pair would add rows, so they stay run on, under the lead).
@@ -39,10 +43,10 @@ const listBullet = (text, links) => {
     : [new Paragraph({ indent: { left: LIST_INDENT }, spacing: { after: 10 }, children: linkRuns(list.items.join('; '), links) })];
   return [lead, ...rows];
 };
-const plainBullet = (text) => new Paragraph({ numbering: { reference: 'b', level: 0 }, spacing: { after: 30 }, children: [new TextRun(text)] });
+const plainBullet = (text) => new Paragraph({ numbering: { reference: 'b', level: 0 }, spacing: { after: pgap(30) }, children: [new TextRun(text)] });
 
 const role = (title, org, dates) => new Paragraph({
-  spacing: { before: 100, after: 40 },
+  spacing: { before: gap(100), after: pgap(40) },
   keepNext: true,
   tabStops: [{ type: TabStopType.RIGHT, position: 10800 }],
   children: [
@@ -52,7 +56,7 @@ const role = (title, org, dates) => new Paragraph({
   ],
 });
 
-const para = (runs, opts = {}) => new Paragraph({ spacing: { after: 40 }, ...opts, children: runs });
+const para = (runs, opts = {}) => new Paragraph({ spacing: { after: pgap(40) }, ...opts, children: runs });
 const centered = (after, run) => new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after }, children: [new TextRun(run)] });
 
 // A cover letter: the resume's name and contact line, then plain paragraphs (spec.letter, from resume_kit.cover).
@@ -105,7 +109,8 @@ const children = spec.letter ? [...header, ...letterBody(spec.letter)] : [
 ];
 
 const doc = new Document({
-  styles: { default: { document: { run: { font: FONT, size: 20 } } } },
+  styles: { default: { document: { run: { font: FONT, size: 20 },
+    ...(SP.line !== 1 ? { paragraph: { spacing: { line: Math.round(240 * SP.line) } } } : {}) } } },
   numbering: { config: [{ reference: 'b', levels: [{ level: 0, format: LevelFormat.BULLET, text: '•', alignment: AlignmentType.LEFT,
     style: { paragraph: { indent: { left: 300, hanging: 200 } } } }] }] },
   sections: [{

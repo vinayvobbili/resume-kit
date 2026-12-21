@@ -11,7 +11,7 @@ import tempfile
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from . import facts, folders
+from . import facts, fillpage, folders
 from .content import REPO, content_dir, resolve
 
 RENDER_JS = Path(__file__).with_name("render.js")
@@ -244,7 +244,7 @@ def _file(result: BuildResult, folder: Path, allow_spill: bool, sent: str) -> Pa
 
 def build(version: str, out_dir: Path | None = None, enforce_facts: bool = True,
           content: Path | None = None, as_sent: bool = False, allow_spill: bool = False,
-          copy: bool = True) -> BuildResult:
+          copy: bool = True, fill: bool = True) -> BuildResult:
     """Render a version. A build is a copy to send, so a version already applied with is held to every
     guardrail, the ones added since it was sent too (see facts.check); `as_sent` re-renders it as it was sent,
     without those.
@@ -253,6 +253,8 @@ def build(version: str, out_dir: Path | None = None, enforce_facts: bool = True,
     fact checks and hit its page target. One that spills past it is written as <name>.spill.pdf beside them and
     comes back with held_back set, unless allow_spill. The build it replaces is kept as <name>.prev.pdf (in the
     library, in the day's _prev/).
+    A last page short of full gets roomier spacing so it doesn't end in a blank band (fillpage.py); fill=False
+    (or `fill: false` in a version) leaves the spacing alone.
     copy=False leaves the copy_to folders alone (a trial build into a scratch folder: another tool reading a
     copy, such as a fit scorer keyed to the file's bytes, never sees it).
 
@@ -285,6 +287,8 @@ def build(version: str, out_dir: Path | None = None, enforce_facts: bool = True,
     final.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".resume-kit-", dir=final.parent) as tmp:  # same filesystem: the move is atomic
         result = typeset(spec, version, Path(tmp) / final.name, spec.pages)
+        if fill and spec.fill:
+            result = fillpage.fill_last_page(spec, version, Path(tmp) / final.name, spec.pages, result)
         _publish(result, final, allow_spill, in_library=inside, sent=sent)
     result.notes += trimmed
     if copy and lib and not inside:

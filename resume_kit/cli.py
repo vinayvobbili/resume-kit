@@ -138,7 +138,8 @@ def cmd_build(args) -> int:
     bad = 0
     for name in names:
         def make(name=name):
-            return build(name, args.out, as_sent=args.as_sent, allow_spill=args.allow_spill, copy=not args.no_copy)
+            return build(name, args.out, as_sent=args.as_sent, allow_spill=args.allow_spill, copy=not args.no_copy,
+                         fill=not args.no_fill)
 
         try:
             result = make() if args.as_sent else autoterms.build_fitting(name, make)
@@ -412,6 +413,9 @@ def main(argv: list[str] | None = None) -> int:
                    help="replace the real files with a build that spills past its page target (default: it is "
                         "written as <name>.spill.pdf beside them, which stay untouched, and the build fails). "
                         "The build it replaces is kept as <name>.prev.pdf either way")
+    s.add_argument("--no-fill", action="store_true",
+                   help="keep the normal spacing: don't spread a short last page's spare room over the gaps "
+                        "(a version can turn it off with `fill: false`)")
     s.add_argument("--no-copy", action="store_true",
                    help="leave each version's copy_to folders and the library alone: a trial build (say, --all "
                         "--out into a scratch folder to count spills) never replaces a copy you or a tool reads")

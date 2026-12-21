@@ -9,6 +9,7 @@
 
 ### Added
 
+- A last page that ends short of full gets roomier spacing (section and role gaps up to +40%, then paragraph and bullet gaps up to +40%, then line height up to +10%) so it reaches about 96-98% of its height instead of ending in a blank band. Only spacing changes, and a stretch that would add a page is stepped back. On by default; `fill: false` in a version or `profile.yaml`, or `resume build --no-fill`, turns it off.
 - A version's `titles:` maps a role id to the title it prints for that role, for an application that went out under an older one. Read-only on every other version; an unknown role id is an error.
 - `resume chains` lists the versions that still extend another job's version, with each chain (read only). `resume flatten NAME [--dry-run]` rebuilds one on its general version, refusing when the resume or where its headline and summary came from would change.
 
