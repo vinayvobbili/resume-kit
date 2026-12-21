@@ -86,8 +86,8 @@ def report(terms: list[Term], cover: Cover, picked: dict[str, str], pool: dict[s
     rest = [t for t in cover.terms if t.term not in covered]
     confirmed = [t for t in rest if kit_terms.find(t.term, content)]
     ranked = sorted(confirmed, key=lambda t: (-WEIGHT[t.kind], t.term.lower()))
-    # The same rule as autoterms.add: a must-have always goes on the line, the cap limits only the rest.
-    musts = [t.term for t in ranked if t.kind == "must"]
+    # The same rule as autoterms.add: must-haves pass the cap, up to MAX; the cap limits the rest.
+    musts = [t.term for t in ranked if t.kind == "must"][:kit_terms.MAX]
     line = musts + [t.term for t in ranked if t.kind != "must"][:max(0, kit_terms.CAP - len(musts))]
     uncovered: dict[str, str] = {t: f"guardrail gap: {g}" for t, g in cover.gaps.items()}
     for t in rest:

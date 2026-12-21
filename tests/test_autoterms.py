@@ -94,6 +94,15 @@ def test_the_line_takes_must_haves_first_then_what_is_named_most_and_keeps_to_it
     assert len(autoterms.add("acme")) == terms.CAP - 1 and len(terms.added("acme")) == terms.CAP
 
 
+def test_must_haves_pass_the_cap_but_the_line_never_passes_max(content, model):
+    names = [f"tool{c}" for c in "abcdefghijkl"]
+    _confirm(*names)
+    _posting(content, " ".join(names))
+    model["verdict"] = dict.fromkeys(names, True)
+    got = autoterms.add("acme", must=names)
+    assert len(got) == terms.MAX == len(terms.added("acme")) and len(autoterms.LEFT["acme"]) == 2
+
+
 def test_with_no_model_a_named_term_is_added_and_the_build_says_patterns_judged(content, tmp_path):
     _confirm("distributed systems", "identity")
     _posting(content, "You will design distributed systems.\n\n" + EEO)

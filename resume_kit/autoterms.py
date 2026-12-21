@@ -93,8 +93,10 @@ def add(version: str, asked: list[str] | None = None, skip: list[str] | None = N
     must = {terms.key(t) for t in terms.listed(version, MUST, content)}  # what the posting requires goes on, full or not
     required = [t for t in ranked if terms.key(t) in must]
     others = [t for t in ranked if terms.key(t) not in must]
+    fit = max(0, terms.MAX - len(own))  # must-haves go past CAP, but not past MAX
+    required, over = required[:fit], required[fit:]
     room = max(0, terms.CAP - len(own) - len(required))
-    chosen, LEFT[version] = [*required, *others[:room]], others[room:]
+    chosen, LEFT[version] = [*required, *others[:room]], [*over, *others[room:]]
     terms.put(version, terms.rank(version, [*own, *chosen], content), content)
     terms.set_listed(version, AUTO, chosen, content)
     return on(version, content)
