@@ -15,6 +15,7 @@
 
 ### Fixed
 
+- The Key skills line grew past its size (12 terms) when a posting had many must-haves: every one was put back at each build. Must-haves still pass the cap of 8, but the line now stops at 10 (`terms.MAX`), in a build and in `resume draft`; the rest are listed as left off.
 - A forced redraft could take its shape, and its `extends:`, from a version built on itself, a loop that made every command that lists versions fail. A redraft now never picks a version below itself, and no writer can save an `extends:` that loops.
 - `resume list` no longer fails for every version when one has a broken `extends:`: it lists the rest, gives that one an `error`, and says so on stderr. A draft is no longer stopped by such a version either.
 - Version files are written in one step (a temp file, then a rename) under one lock across processes, so two tools changing versions at once take turns and a reader never sees half a file.
