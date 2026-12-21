@@ -9,6 +9,7 @@
 
 ### Added
 
+- A version's `titles:` maps a role id to the title it prints for that role, for an application that went out under an older one. Read-only on every other version; an unknown role id is an error.
 - `resume chains` lists the versions that still extend another job's version, with each chain (read only). `resume flatten NAME [--dry-run]` rebuilds one on its general version, refusing when the resume or where its headline and summary came from would change.
 
 ### Fixed

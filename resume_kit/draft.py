@@ -223,7 +223,7 @@ def draft(name: str, posting_text: str, title: str | None = None, parent: str | 
         def full_history(v: str) -> bool:
             raw = raw_version(v, content)
             return not (role_ids & set(raw["drop"]) or raw["undated"] or raw.get("undated_education")
-                        or raw.get("hide_contact") or raw.get("replace_contact"))
+                        or raw.get("hide_contact") or raw.get("replace_contact") or raw.get("titles"))
         return max([v for v in texts if full_history(v)] or list(texts), key=closeness)
 
     def extended() -> dict:

@@ -91,6 +91,15 @@ def test_drop_can_leave_a_role_off_and_undated_hides_its_dates(content):
         resolve("u")
 
 
+def test_titles_print_a_versions_own_title_for_a_role(content):
+    write_variant(content, "t", {"extends": "base", "output": "t", "titles": {"northwind": "Older Title"}})
+    spec, base = resolve("t"), resolve("base")
+    assert spec.roles[0]["title"] == "Older Title" and base.roles[0]["title"] != "Older Title"
+    write_variant(content, "u", {"extends": "base", "output": "u", "titles": {"nope": "X"}})
+    with pytest.raises(ContentError, match="unknown role id"):
+        resolve("u")
+
+
 def test_undated_education_leaves_graduation_dates_off(content):
     assert resolve("base").education[0]["degree"] == "BS in Computer Science, 2017"
     write_variant(content, "t", {"extends": "base", "output": "t", "undated_education": True})

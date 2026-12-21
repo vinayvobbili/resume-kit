@@ -7,6 +7,7 @@ A version may `extends:` another version and override any of: headline, summary,
 skills, roles (per role id), open_source, certs, certs_inline, pages.
 `drop:` removes ids from every list after overrides apply, and a role id there leaves
 that role off entirely; `undated:` lists role ids shown without dates, and
+`titles:` maps a role id to the title this version prints for it (an application that went out under an older one);
 `undated_education: true` leaves the `dates` off every education entry (some employers ask
 U.S. applicants to remove graduation dates). `education_lines:` lists skills ids printed as
 lines of their own under the first education entry (coursework a posting asks about, which is
@@ -39,7 +40,7 @@ EXAMPLE_CONTENT = _PACKAGED_EXAMPLES if _PACKAGED_EXAMPLES.is_dir() else REPO / 
 LIST_KEYS = ("skills", "open_source", "certs")
 # waive is inherited with hide_contact: a child of a version that hides its links leaves them off too
 SCALAR_KEYS = ("headline", "summary", "certs_inline", "pages", "undated_education", "hide_contact", "waive",
-               "replace_contact")
+               "replace_contact", "titles")
 # this version's own; not inherited. copy_to: folders a build also copies the PDF into (another tool reads it there)
 # add_terms: confirmed keywords on this version's key skills line (terms.py)
 # wording: where the headline and summary came from (wording.py)
@@ -305,10 +306,10 @@ def resolve(name: str, content: Path | None = None, added: bool = True) -> Spec:
             continue
         if r["id"] not in v["roles"]:
             raise ContentError(f"{name}: no bullet list for role {r['id']!r}")
-        roles.append({"title": r["title"], "org": r["org"],
+        roles.append({"title": (v.get("titles") or {}).get(r["id"], r["title"]), "org": r["org"],
                       "dates": "" if r["id"] in v["undated"] else r["dates"],
                       "bullets": pick(v["roles"][r["id"]], r["bullets"], f"roles.{r['id']}")})
-    unknown_roles = (set(v["roles"]) | set(v["undated"])) - {r["id"] for r in profile["roles"]}
+    unknown_roles = (set(v["roles"]) | set(v["undated"]) | set(v.get("titles") or {})) -{r["id"] for r in profile["roles"]}
     if unknown_roles:
         raise ContentError(f"{name}: unknown role id(s) {sorted(unknown_roles)}")
     if profile["career_breaks"]:  # shown where their dates fall, unless this version drops one (gaps.py)
