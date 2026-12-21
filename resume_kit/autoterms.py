@@ -60,6 +60,9 @@ def add(version: str, asked: list[str] | None = None, skip: list[str] | None = N
         said.pop(version, None)
     if raw_version(version, content).get("applied"):
         return []
+    if skip is not None:  # a term already on the version's skip list stays: the person may have put it there
+        have = {terms.key(t) for t in skip}
+        skip = [*skip, *(t for t in terms.listed(version, SKIP, content) if terms.key(t) not in have)]
     for name, value in ((SKIP, skip), (READ, asked), (MUST, must)):  # kept, so the next build judges the same
         if value is not None:
             terms.set_listed(version, name, value, content)

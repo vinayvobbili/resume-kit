@@ -107,8 +107,18 @@ def test_a_tool_says_what_is_asked_and_what_stays_off(content):
     _confirm("Terraform modules", "Haskell")
     _posting(content, "Terraform modules, some Haskell.")
     assert autoterms.add("acme", asked=["Haskell", "Terraform modules"], skip=["Haskell"]) == ["Terraform modules"]
-    assert autoterms.add("acme", asked=[], skip=["Terraform modules"]) == ["Haskell"]  # the skip list is replaced
+    assert autoterms.add("acme", asked=[], skip=["Terraform modules"]) == []  # earlier skips stay: Haskell too
     assert "Terraform modules" not in resolve("acme").text()
+
+
+def test_a_skip_the_person_wrote_survives_a_tools_next_run(content):
+    _confirm("Terraform modules", "Haskell")
+    _posting(content, "Terraform modules, some Haskell.")
+    variant = content / "variants" / "acme.yaml"
+    variant.write_text(variant.read_text() + "skip_terms: [Haskell]\n")
+    assert autoterms.add("acme", asked=["Haskell", "Terraform modules"], skip=[]) == ["Terraform modules"]
+    assert autoterms.add("acme", asked=["Haskell", "Terraform modules"], skip=["Other"]) == ["Terraform modules"]
+    assert set(terms.listed("acme", autoterms.SKIP, content)) == {"Haskell", "Other"}
 
 
 def test_turned_off_takes_back_what_it_added(content, monkeypatch):
