@@ -276,7 +276,7 @@ def _education(entry: dict, undated: bool) -> dict:
         degree += f", {entry['dates']}"
     if entry.get("gpa"):
         degree += f" (GPA {entry['gpa']})"
-    return {k: v for k, v in entry.items() if k not in ("dates", "gpa")} | {"degree": degree}
+    return {k: v for k, v in entry.items() if k not in ("dates", "gpa", "start_year", "end_year")} | {"degree": degree}
 
 
 def resolve(name: str, content: Path | None = None, added: bool = True) -> Spec:

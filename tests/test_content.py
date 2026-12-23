@@ -166,6 +166,16 @@ def test_education_gpa_follows_the_dates(content):
     assert resolve("t").education[0]["degree"] == "BS in Computer Science (GPA 3.9)"
 
 
+def test_education_form_years_stay_off_the_resume(content):
+    """start_year / end_year are for application forms (jobwatch); the resume still prints `dates` as written."""
+    profile = yaml.safe_load((content / "profile.yaml").read_text())
+    profile["education"][0].update(start_year="2013", end_year="2017")
+    (content / "profile.yaml").write_text(yaml.safe_dump(profile, allow_unicode=True))
+    entry = resolve("base").education[0]
+    assert entry["degree"] == "BS in Computer Science, 2017"
+    assert "start_year" not in entry and "end_year" not in entry
+
+
 def test_education_lines_print_under_the_first_school_and_are_not_inherited(content):
     profile = yaml.safe_load((content / "profile.yaml").read_text())
     profile["skills"]["course"] = "Compilers: studied in graduate coursework"
